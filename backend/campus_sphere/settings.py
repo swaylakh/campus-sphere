@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
@@ -89,6 +90,18 @@ DATABASES = {
         },
     }
 }
+
+# Run the test suite against SQLite so `manage.py test` needs no MySQL server,
+# no credentials and no CREATE DATABASE privilege. Note SQLite supports partial
+# indexes, so the Occupancy unique-active constraint is genuinely enforced here
+# (MariaDB silently drops it -- see api/models/hostel.py).
+if 'test' in sys.argv:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
+    }
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

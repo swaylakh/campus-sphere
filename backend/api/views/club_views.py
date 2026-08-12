@@ -54,6 +54,12 @@ class ClubViewSet(viewsets.ModelViewSet):
         if self.action in ['create', 'destroy']:
             # Deleting a club is admin-only; it used to be open to club leaders.
             permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+        elif self.action in ['join', 'leave', 'members']:
+            # Joining and leaving are POSTs, so IsClubLeaderOrAdmin's object
+            # check rejected them with 403 for anyone who was not already a
+            # leader -- i.e. for everyone who might want to join. The `members`
+            # action does its own leader check on POST.
+            permission_classes = [permissions.IsAuthenticated]
         else:
             permission_classes = [permissions.IsAuthenticated, IsClubLeaderOrAdmin]
         return [permission() for permission in permission_classes]

@@ -2,8 +2,9 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import { jwtDecode } from 'jwt-decode';
 import api from '../services/api';
 
-// Create auth context
-const AuthContext = createContext();
+// Create auth context. Exported so tests can supply an authenticated value
+// without going through a real login.
+export const AuthContext = createContext();
 
 // Auth provider component
 export const AuthProvider = ({ children }) => {

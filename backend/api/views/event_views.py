@@ -35,13 +35,21 @@ class IsClubMemberOrReadOnly(permissions.BasePermission):
         # Read permissions are allowed to any authenticated request
         if request.method in permissions.SAFE_METHODS:
             return True
-            
+
         # Write permissions are only allowed to admins or club members
         if request.user.user_type in ['developer', 'maintainer']:
             return True
-            
+
+        # This permission guards both EventViewSet (obj is an Event) and
+        # EventParticipationViewSet (obj is an EventParticipation, which has no
+        # `club` of its own). Reading obj.club unconditionally raised an
+        # AttributeError -> HTTP 500 when marking attendance as a non-admin.
+        club = getattr(obj, 'club', None) or getattr(obj.event, 'club', None)
+        if club is None:
+            return False
+
         # Check if user is a club member
-        return ClubMembership.objects.filter(user=request.user, club=obj.club).exists()
+        return ClubMembership.objects.filter(user=request.user, club=club).exists()
 
 
 class EventViewSet(viewsets.ModelViewSet):
@@ -50,7 +58,18 @@ class EventViewSet(viewsets.ModelViewSet):
     """
     queryset = Event.objects.all()
     permission_classes = [permissions.IsAuthenticated, IsClubMemberOrReadOnly]
-    
+
+    # Registering for an event is a POST, so IsClubMemberOrReadOnly's object
+    # check rejected it with 403 unless the user already belonged to the
+    # organising club. Events are open to the whole campus; the actions
+    # themselves handle duplicate and past-event cases.
+    SELF_SERVICE_ACTIONS = ('register', 'unregister')
+
+    def get_permissions(self):
+        if self.action in self.SELF_SERVICE_ACTIONS:
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
+
     def get_serializer_class(self):
         if self.action == 'retrieve' or self.action == 'participants':
             return EventDetailSerializer

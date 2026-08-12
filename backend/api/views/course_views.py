@@ -26,7 +26,18 @@ class CourseViewSet(viewsets.ModelViewSet):
     """
     queryset = Course.objects.all()
     permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
-    
+
+    # Enrolling yourself is a POST, so the class-level IsAdminOrReadOnly used to
+    # reject it with 403 for every regular student -- the exact users the feature
+    # exists for. bulk_enroll/bulk_unenroll appear here too because they run
+    # their own inline admin check, which is then the authoritative one.
+    SELF_SERVICE_ACTIONS = ('enroll', 'unenroll', 'bulk_enroll', 'bulk_unenroll')
+
+    def get_permissions(self):
+        if self.action in self.SELF_SERVICE_ACTIONS:
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
+
     def get_serializer_class(self):
         if self.action == 'retrieve':
             return CourseDetailSerializer

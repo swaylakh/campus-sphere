@@ -1,0 +1,177 @@
+/* eslint-disable import/first */
+import React from 'react';
+import { render } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { ThemeProvider } from '@mui/material';
+import theme from './theme';
+import { AuthContext } from './context/AuthContext';
+
+export const STUDENT = {
+  id_no: '2023A7PS0001G',
+  name: 'Student One',
+  email: 'student@campus.edu',
+  user_type: 'user',
+};
+
+export const ADMIN = { ...STUDENT, id_no: 'MAINT001', name: 'Maintainer', user_type: 'maintainer' };
+
+/**
+ * Render a component inside the providers it expects, with auth already
+ * satisfied so pages skip straight to their data-loading path.
+ */
+export function renderWithProviders(
+  ui,
+  { user = STUDENT, route = '/', path = null } = {}
+) {
+  const authValue = {
+    user,
+    loading: false,
+    error: null,
+    setError: () => {},
+    login: jest.fn(),
+    register: jest.fn(),
+    logout: jest.fn(),
+    updateProfile: jest.fn(),
+    refreshAccessToken: jest.fn(),
+    isAdmin: () => user?.user_type === 'developer' || user?.user_type === 'maintainer',
+    isDeveloper: () => user?.user_type === 'developer',
+  };
+
+  return render(
+    <ThemeProvider theme={theme}>
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={[route]}>
+          {path ? (
+            <Routes>
+              <Route path={path} element={ui} />
+            </Routes>
+          ) : (
+            ui
+          )}
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </ThemeProvider>
+  );
+}
+
+/** Realistic API payloads, matching what the Django serializers actually return. */
+export const fixtures = {
+  club: {
+    name: 'Coding Club',
+    type: 'Technical',
+    description: 'Hackathons and open source.',
+    members_count: 2,
+    memberships: [
+      {
+        id: 1,
+        role: 'leader',
+        joined_date: '2026-01-10',
+        club: { name: 'Coding Club', type: 'Technical', description: '', members_count: 2 },
+        user: { id_no: '2023A7PS0001G', name: 'Student One', email: 'student@campus.edu', year: 4, user_type: 'user' },
+      },
+      {
+        id: 2,
+        role: 'member',
+        joined_date: '2026-02-01',
+        club: { name: 'Coding Club', type: 'Technical', description: '', members_count: 2 },
+        user: { id_no: '2023A7PS0002G', name: 'Student Two', email: 'other@campus.edu', year: 4, user_type: 'user' },
+      },
+    ],
+  },
+
+  myClubs: [
+    {
+      id: 1,
+      role: 'leader',
+      joined_date: '2026-01-10',
+      club: { name: 'Coding Club', type: 'Technical', description: '', members_count: 2 },
+    },
+  ],
+
+  event: {
+    id: 7,
+    name: 'Hackathon',
+    club: { name: 'Coding Club', type: 'Technical', description: '', members_count: 2 },
+    club_name: 'Coding Club',
+    date_time: '2027-03-01T10:00:00Z',
+    location: 'Lab 302',
+    description: 'Build something in 24 hours.',
+    is_past: false,
+    participants_count: 1,
+    created_at: '2026-01-01T00:00:00Z',
+    participants: [
+      {
+        id: 11,
+        attended: false,
+        registered_at: '2026-02-02T00:00:00Z',
+        user: { id_no: '2023A7PS0002G', name: 'Student Two', email: 'other@campus.edu', year: 4, user_type: 'user' },
+      },
+    ],
+  },
+
+  enrollments: [
+    {
+      id: 1,
+      enrollment_date: '2026-01-05T00:00:00Z',
+      course: { course_id: 'CS F211', course_name: 'Data Structures', department: 'CS' },
+    },
+  ],
+
+  myHostel: {
+    id: 3,
+    hostel_name: 'Krishna Bhawan',
+    location: 'North Campus',
+    warden: 'Dr. Iyer',
+    total_rooms: 10,
+    rooms_count: 10,
+    room_id: 5,
+    room_number: '104',
+    from_date: '2026-01-01',
+  },
+
+  hostels: [
+    {
+      id: 3,
+      hostel_name: 'Krishna Bhawan',
+      location: 'North Campus',
+      warden: 'Dr. Iyer',
+      total_rooms: 10,
+      rooms_count: 10,
+    },
+    {
+      id: 4,
+      hostel_name: 'Gandhi Bhawan',
+      location: 'South Campus',
+      warden: 'Dr. Banerjee',
+      total_rooms: 8,
+      rooms_count: 8,
+    },
+  ],
+
+  clubs: [
+    { name: 'Coding Club', type: 'Technical', description: 'Hackathons.', members_count: 2 },
+    { name: 'Music Society', type: 'Cultural', description: 'Open mics.', members_count: 5 },
+  ],
+
+  events: [
+    {
+      id: 7,
+      name: 'Hackathon',
+      club: 'Coding Club',
+      club_name: 'Coding Club',
+      date_time: '2027-03-01T10:00:00Z',
+      location: 'Lab 302',
+      description: 'Build something.',
+      is_past: false,
+      participants_count: 1,
+      created_at: '2026-01-01T00:00:00Z',
+    },
+  ],
+};
+
+/** A 404 shaped like axios throws it. */
+export function notFound() {
+  const error = new Error('Request failed with status code 404');
+  error.response = { status: 404, data: { detail: 'Not found.' } };
+  return error;
+}
