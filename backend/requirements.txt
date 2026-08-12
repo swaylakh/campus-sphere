@@ -4,6 +4,8 @@ djangorestframework==3.14.0
 # was removed outright by setuptools 81. 5.5.x dropped the dependency.
 djangorestframework-simplejwt==5.5.1
 django-cors-headers==4.3.0
-mysql-connector-python==8.2.0
+# Driver for Django's built-in django.db.backends.mysql. Replaces
+# mysql-connector-python, whose bundled Django backend breaks Meta constraints.
+mysqlclient==2.2.8
 python-dotenv==1.0.0
 gunicorn==21.2.0

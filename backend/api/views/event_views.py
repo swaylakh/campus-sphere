@@ -60,26 +60,35 @@ class EventViewSet(viewsets.ModelViewSet):
         """
         Optionally filter events by club or date range
         """
-        queryset = Event.objects.all()
-        
+        queryset = Event.objects.select_related('club')
+
+        # Detail routes must be able to reach any event regardless of date --
+        # otherwise the default future-only filter turns every past event's
+        # detail page, and every attempt to mark attendance on it, into a 404.
+        if self.action != 'list':
+            return queryset
+
         # Filter by club
         club = self.request.query_params.get('club', None)
         if club is not None:
             queryset = queryset.filter(club__name=club)
-        
+
         # Filter by date range (future events by default)
         from_date = self.request.query_params.get('from_date', None)
         to_date = self.request.query_params.get('to_date', None)
-        
-        if from_date is None:
+        include_past = self.request.query_params.get('include_past', '').lower() in (
+            '1', 'true', 'yes'
+        )
+
+        if from_date is not None:
+            queryset = queryset.filter(date_time__gte=from_date)
+        elif not include_past:
             # By default, show future events
             queryset = queryset.filter(date_time__gte=timezone.now())
-        else:
-            queryset = queryset.filter(date_time__gte=from_date)
-            
+
         if to_date is not None:
             queryset = queryset.filter(date_time__lte=to_date)
-            
+
         # Order by date
         return queryset.order_by('date_time')
     

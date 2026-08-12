@@ -139,7 +139,7 @@ class Command(BaseCommand):
         for hostel_name, location, warden in HOSTELS:
             hostel, _ = Hostel.objects.get_or_create(
                 hostel_name=hostel_name,
-                defaults={'location': location, 'warden': warden, 'total_rooms': 10},
+                defaults={'location': location, 'warden': warden},
             )
             for number in range(101, 111):
                 Room.objects.get_or_create(hostel=hostel, room_number=str(number))

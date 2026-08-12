@@ -1,7 +1,7 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from ..models import Club, ClubMembership
+from ..models import Club, ClubMembership, User
 from ..serializers.club_serializers import (
     ClubSerializer, ClubDetailSerializer, ClubMembershipSerializer, UserClubsSerializer
 )
@@ -46,28 +46,63 @@ class ClubViewSet(viewsets.ModelViewSet):
     API endpoint for clubs
     """
     queryset = Club.objects.all()
-    
+    # The primary key is a free-text club name. DRF's default lookup regex is
+    # [^/.]+, which makes any club with a dot in its name unreachable by URL.
+    lookup_value_regex = '[^/]+'
+
     def get_permissions(self):
-        if self.action in ['create']:
+        if self.action in ['create', 'destroy']:
+            # Deleting a club is admin-only; it used to be open to club leaders.
             permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
         else:
             permission_classes = [permissions.IsAuthenticated, IsClubLeaderOrAdmin]
         return [permission() for permission in permission_classes]
-    
+
     def get_serializer_class(self):
         if self.action == 'retrieve' or self.action == 'members':
             return ClubDetailSerializer
         return ClubSerializer
-    
-    @action(detail=True, methods=['get'])
+
+    @action(detail=True, methods=['get', 'post'])
     def members(self, request, pk=None):
         """
-        Returns the members of a club
+        GET  -> the club and its members.
+        POST -> add a member by `user_id` (club leaders and admins only).
         """
         club = self.get_object()
-        serializer = ClubDetailSerializer(club)
-        return Response(serializer.data)
-    
+
+        if request.method == 'GET':
+            return Response(ClubDetailSerializer(club).data)
+
+        if not IsClubLeaderOrAdmin().has_object_permission(request, self, club):
+            return Response(
+                {"detail": "Only club leaders and admins can add members."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        user_id = request.data.get('user_id')
+        if not user_id:
+            return Response({"detail": "user_id is required."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(id_no=user_id).first() or \
+            User.objects.filter(email__iexact=user_id).first()
+        if user is None:
+            return Response({"detail": "No user with that ID number or email."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        membership, created = ClubMembership.objects.get_or_create(
+            user=user, club=club,
+            defaults={'role': request.data.get('role', 'member')},
+        )
+        if not created:
+            return Response({"detail": f"{user.name} is already a member of this club."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(ClubMembershipSerializer(membership).data,
+                        status=status.HTTP_201_CREATED)
+
+
     @action(detail=True, methods=['post'])
     def join(self, request, pk=None):
         """
@@ -134,8 +169,8 @@ class ClubMembershipViewSet(viewsets.ModelViewSet):
         """
         Filter memberships by user or club
         """
-        queryset = ClubMembership.objects.all()
-        
+        queryset = ClubMembership.objects.select_related('user', 'club')
+
         user_id = self.request.query_params.get('user', None)
         club_name = self.request.query_params.get('club', None)
         
@@ -170,6 +205,6 @@ class ClubMembershipViewSet(viewsets.ModelViewSet):
         """
         Returns the clubs that the current user is a member of
         """
-        memberships = ClubMembership.objects.filter(user=request.user)
+        memberships = ClubMembership.objects.select_related('club').filter(user=request.user)
         serializer = UserClubsSerializer(memberships, many=True)
         return Response(serializer.data)

@@ -7,14 +7,19 @@ User = get_user_model()
 
 class UserSerializer(serializers.ModelSerializer):
     """
-    Serializer for the User model with limited fields for list views
+    Serializer for the User model with limited fields for list views.
+
+    `branch` is deliberately absent: it is a User property that queries Course,
+    so including it here cost one extra query per row on every user list and on
+    every nested use (club members, hostel residents, event participants).
+    `year` is derived from the ID number in Python and costs nothing.
+    UserDetailSerializer still exposes branch for single-user reads.
     """
-    branch = serializers.ReadOnlyField()
     year = serializers.ReadOnlyField()
-    
+
     class Meta:
         model = User
-        fields = ['id_no', 'name', 'email', 'branch', 'year', 'user_type']
+        fields = ['id_no', 'name', 'email', 'year', 'user_type']
         read_only_fields = ['id_no', 'user_type']
 
 
@@ -61,6 +66,34 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         )
         
         return user
+
+
+class UserAdminCreateSerializer(UserRegisterSerializer):
+    """
+    Admin-facing user creation. Same password handling as registration, but the
+    caller may also choose the account's role.
+
+    POST /api/users/ previously fell through to UserSerializer, where id_no and
+    user_type are read-only and there is no password field at all -- so it
+    produced rows with a blank primary key and an unusable password because
+    create_user()/set_password() never ran.
+    """
+    class Meta(UserRegisterSerializer.Meta):
+        fields = UserRegisterSerializer.Meta.fields + ['user_type']
+
+    def create(self, validated_data):
+        user_type = validated_data.pop('user_type', 'user')
+        validated_data.pop('password_confirm')
+        factory = {
+            'developer': User.objects.create_superuser,
+            'maintainer': User.objects.create_maintainer,
+        }.get(user_type, User.objects.create_user)
+        return factory(
+            id_no=validated_data['id_no'],
+            email=validated_data['email'],
+            name=validated_data['name'],
+            password=validated_data['password'],
+        )
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):

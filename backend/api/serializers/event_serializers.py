@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from ..models import Event, EventParticipation
 from .club_serializers import ClubSerializer
@@ -10,15 +11,26 @@ class EventSerializer(serializers.ModelSerializer):
     """
     club_name = serializers.ReadOnlyField(source='club.name')
     participants_count = serializers.SerializerMethodField()
-    
+    is_past = serializers.ReadOnlyField()
+
     class Meta:
         model = Event
-        fields = ['id', 'name', 'club', 'club_name', 'date_time', 'location', 
-                  'description', 'participants_count', 'created_at']
+        fields = ['id', 'name', 'club', 'club_name', 'date_time', 'location',
+                  'description', 'participants_count', 'is_past', 'created_at']
         read_only_fields = ['created_at']
-    
+
     def get_participants_count(self, obj):
         return obj.participants.count()
+
+    def validate_date_time(self, value):
+        """
+        New events must be scheduled in the future. Existing events are exempt:
+        organisers still need to correct the location or description of an event
+        that has already happened, and mark attendance on it.
+        """
+        if self.instance is None and value < timezone.now():
+            raise serializers.ValidationError('Event date & time must be in the future.')
+        return value
 
 
 class EventParticipationSerializer(serializers.ModelSerializer):
@@ -56,13 +68,20 @@ class EventDetailSerializer(serializers.ModelSerializer):
     Detailed event serializer with club and participant information
     """
     club = ClubSerializer(read_only=True)
+    club_name = serializers.ReadOnlyField(source='club.name')
     participants = serializers.SerializerMethodField()
-    
+    participants_count = serializers.SerializerMethodField()
+    is_past = serializers.ReadOnlyField()
+
     class Meta:
         model = Event
-        fields = ['id', 'name', 'club', 'date_time', 'location', 'description', 
-                  'participants', 'created_at']
+        fields = ['id', 'name', 'club', 'club_name', 'date_time', 'location',
+                  'description', 'participants', 'participants_count', 'is_past',
+                  'created_at']
         read_only_fields = ['created_at']
+
+    def get_participants_count(self, obj):
+        return obj.participants.count()
     
     def get_participants(self, obj):
         participations = EventParticipation.objects.filter(event=obj)

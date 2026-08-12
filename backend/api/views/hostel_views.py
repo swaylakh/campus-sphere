@@ -1,12 +1,16 @@
+from django.db.models import Count, Q
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from ..models import Hostel, Room, Occupancy, User
 from ..serializers.hostel_serializers import (
-    HostelSerializer, HostelDetailSerializer, RoomSerializer, 
+    HostelSerializer, HostelDetailSerializer, RoomSerializer,
     RoomWithOccupantsSerializer, OccupancySerializer
 )
-from datetime import date
+
+# Residents per room. Kept here rather than on Room because the schema has no
+# per-room capacity column; make it a field if rooms ever differ in size.
+ROOM_CAPACITY = 2
 
 
 class IsAdminOrReadOnly(permissions.BasePermission):
@@ -28,39 +32,128 @@ class HostelViewSet(viewsets.ModelViewSet):
     """
     queryset = Hostel.objects.all()
     permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
-    
+
+    # Self-service actions are POSTs that any authenticated student must be able
+    # to make; IsAdminOrReadOnly would reject them at the view level before the
+    # action's own ownership check ever runs. bulk_assign and create_rooms stay
+    # admin-only and do their own inline check.
+    SELF_SERVICE_ACTIONS = ('assign', 'unassign', 'bulk_assign', 'create_rooms')
+
+    def get_permissions(self):
+        if self.action in self.SELF_SERVICE_ACTIONS:
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
+
     def get_serializer_class(self):
         if self.action == 'retrieve' or self.action == 'rooms':
             return HostelDetailSerializer
         return HostelSerializer
     
-    def perform_create(self, serializer):
-        """
-        When creating a hostel, automatically create a default room
-        """
-        hostel = serializer.save()
-        
-        # Create a default room
-        Room.objects.create(
-            hostel=hostel,
-            room_number="101"  # Default room number
-        )
-        
-        return hostel
-    
     @action(detail=False, methods=['get'], url_path='my_hostel')
     def my_hostel(self, request):
-        user = request.user
+        """
+        The hostel the requesting user currently lives in, plus their room.
 
-        occupancy = Occupancy.objects.select_related('room__hostel').filter(occupant=request.user).first()
-
+        Only active occupancies count -- this used to take the first occupancy
+        row of any age, so a student who had moved out still looked assigned.
+        """
+        occupancy = Occupancy.active_for(request.user)
 
         if occupancy and occupancy.room and occupancy.room.hostel:
-            hostel = occupancy.room.hostel
-            serializer = self.get_serializer(hostel)
-            return Response(serializer.data)
+            data = HostelSerializer(occupancy.room.hostel).data
+            data['room_id'] = occupancy.room_id
+            data['room_number'] = occupancy.room.room_number
+            data['from_date'] = occupancy.from_date
+            return Response(data)
+
+        return Response(
+            {"detail": "Hostel not found for user"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    @action(detail=True, methods=['post'])
+    def assign(self, request, pk=None):
+        """
+        Assign a user to a room in this hostel.
+
+        Regular users may only assign themselves, and must name a room. Admins
+        may assign anyone via `user_id`. Reassignment is allowed: the previous
+        occupancy is closed rather than rejected.
+        """
+        hostel = self.get_object()
+        is_admin = request.user.user_type in ['developer', 'maintainer']
+        target_id = request.data.get('user_id') or request.user.id_no
+
+        if str(target_id) != str(request.user.id_no) and not is_admin:
+            return Response(
+                {"detail": "You may only assign yourself to a hostel."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            target = User.objects.get(id_no=target_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        room_id = request.data.get('room_id')
+        if room_id:
+            room = Room.objects.filter(id=room_id, hostel=hostel).first()
+            if room is None:
+                return Response({"detail": "Room not found in this hostel."},
+                                status=status.HTTP_404_NOT_FOUND)
         else:
-            return Response({"detail": "Hostel not found for user"}, status=404)
+            room = self._first_room_with_space(hostel)
+            if room is None:
+                return Response(
+                    {"detail": "This hostel has no rooms with space available."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        occupancy = Occupancy.assign(target, room)
+        return Response(OccupancySerializer(occupancy).data,
+                        status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def unassign(self, request, pk=None):
+        """
+        End a user's occupancy in this hostel. Non-admins may only unassign
+        themselves.
+        """
+        hostel = self.get_object()
+        is_admin = request.user.user_type in ['developer', 'maintainer']
+        target_id = request.data.get('user_id') or request.user.id_no
+
+        if str(target_id) != str(request.user.id_no) and not is_admin:
+            return Response(
+                {"detail": "You may only unassign yourself from a hostel."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            target = User.objects.get(id_no=target_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        current = Occupancy.active_for(target)
+        if current is None:
+            return Response({"detail": "User is not assigned to a hostel room."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if current.room.hostel_id != hostel.id:
+            return Response({"detail": "User is not assigned to this hostel."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        Occupancy.release(target)
+        return Response({"detail": "Hostel assignment ended."})
+
+    @staticmethod
+    def _first_room_with_space(hostel, capacity=ROOM_CAPACITY):
+        """Lowest-numbered room in the hostel with fewer than `capacity` residents."""
+        rooms = hostel.rooms.annotate(
+            active_occupants=Count('occupants', filter=Q(occupants__to_date__isnull=True))
+        ).filter(active_occupants__lt=capacity).order_by('room_number')
+        return rooms.first()
 
     @action(detail=True, methods=['get'])
     def rooms(self, request, pk=None):
@@ -112,25 +205,13 @@ class HostelViewSet(viewsets.ModelViewSet):
             try:
                 # Check if user exists
                 user = User.objects.get(id_no=user_id)
-                
-                # Check if user already has an active occupancy
-                existing_occupancy = Occupancy.objects.filter(
-                    occupant=user, 
-                    to_date__isnull=True
-                ).first()
-                
-                if existing_occupancy:
-                    # End previous occupancy
-                    existing_occupancy.to_date = date.today()
-                    existing_occupancy.save()
-                
-                # Create new occupancy
-                Occupancy.objects.create(
-                    occupant=user,
-                    room=room,
-                    from_date=date.today()
-                )
-                
+
+                # Closes any previous occupancy first. Doing this by hand used to
+                # fail: Occupancy.occupant was the primary key, so creating the
+                # replacement row raised a duplicate-key IntegrityError that was
+                # swallowed into results['failed'].
+                Occupancy.assign(user, room)
+
                 results['success'].append({
                     'user_id': user_id,
                     'name': user.name,
@@ -278,6 +359,7 @@ class OccupancyViewSet(viewsets.ModelViewSet):
         - Only the user's own occupancy for regular users
         """
         user = self.request.user
+        queryset = Occupancy.objects.select_related('occupant', 'room__hostel')
         if user.user_type in ['developer', 'maintainer']:
-            return Occupancy.objects.all()
-        return Occupancy.objects.filter(occupant=user)
+            return queryset
+        return queryset.filter(occupant=user)

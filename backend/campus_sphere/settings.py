@@ -30,7 +30,10 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',
-    
+    # Required for logout / refresh-token revocation. BLACKLIST_AFTER_ROTATION
+    # was already set below but this app was missing, so nothing was revocable.
+    'rest_framework_simplejwt.token_blacklist',
+
     # Local apps
     'api',
 ]
@@ -69,7 +72,12 @@ WSGI_APPLICATION = 'campus_sphere.wsgi.application'
 # Database
 DATABASES = {
     'default': {
-        'ENGINE': 'mysql.connector.django',  # Changed from django.db.backends.mysql
+        # Django's own MySQL backend (via mysqlclient). The third-party
+        # mysql.connector.django backend used here previously is incompatible
+        # with Django 4.2's constraint system check -- its display_name is a
+        # method where Django expects an attribute, so any model carrying a
+        # Meta constraint crashes `manage.py migrate` during checks.
+        'ENGINE': 'django.db.backends.mysql',
         'NAME': os.environ.get('DB_NAME', 'campus_sphere'),
         'USER': os.environ.get('DB_USER', 'campus_user'),
         'PASSWORD': os.environ.get('DB_PASSWORD', 'campus_password'),
@@ -77,9 +85,7 @@ DATABASES = {
         'PORT': os.environ.get('DB_PORT', '3306'),
         'OPTIONS': {
             'charset': 'utf8mb4',
-            'use_unicode': True,
-            'autocommit': True,
-            'connection_timeout': 180,
+            'connect_timeout': 180,
         },
     }
 }
