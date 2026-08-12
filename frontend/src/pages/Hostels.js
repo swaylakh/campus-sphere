@@ -32,8 +32,12 @@ import {
 import { useAuth } from '../context/AuthContext';
 import hostelService from '../services/hostel.service';
 
+// A student may only be housed in a hostel matching their gender. The server
+// enforces this too; the UI just avoids offering impossible actions.
+const GENDER_FOR_USER = { male: 'boys', female: 'girls' };
+
 const Hostels = () => {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [hostels, setHostels] = useState([]);
   const [assignedHostel, setAssignedHostel] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -158,6 +162,11 @@ const Hostels = () => {
 
   // Check if user is assigned to a hostel
   const isAssigned = (hostelId) => assignedHostel === hostelId;
+
+  // Admins act on behalf of others, so they are never blocked here.
+  const requiredGender = GENDER_FOR_USER[user?.gender];
+  const isEligible = (hostel) =>
+    isAdmin() || !requiredGender || hostel.gender === requiredGender;
   
   if (loading) {
     return (
@@ -246,16 +255,17 @@ const Hostels = () => {
                   
                   <Divider sx={{ my: 1 }} />
                   
-                  <Box display="flex" alignItems="center" mt={1}>
-                    <Typography variant="body2" color="text.secondary">
-                      Rooms:
-                    </Typography>
-                    <Chip 
-                      label={hostel.total_rooms} 
-                      size="small" 
-                      color="primary" 
+                  <Box display="flex" alignItems="center" mt={1} gap={1}>
+                    <Chip
+                      label={hostel.gender === 'girls' ? "Girls' hostel" : "Boys' hostel"}
+                      size="small"
+                      color={hostel.gender === 'girls' ? 'secondary' : 'primary'}
+                    />
+                    <Chip
+                      label={`${hostel.total_rooms} rooms`}
+                      size="small"
+                      color="primary"
                       variant="outlined"
-                      sx={{ ml: 1 }}
                     />
                   </Box>
                   
@@ -292,7 +302,7 @@ const Hostels = () => {
                     >
                       Leave Hostel
                     </Button>
-                  ) : (
+                  ) : isEligible(hostel) ? (
                     <Button
                       size="small"
                       color="primary"
@@ -302,7 +312,7 @@ const Hostels = () => {
                     >
                       {assignedHostel ? 'Move Here' : 'Assign Me'}
                     </Button>
-                  )}
+                  ) : null}
                 </CardActions>
               </Card>
             </Grid>

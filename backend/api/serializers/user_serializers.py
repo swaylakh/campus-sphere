@@ -19,7 +19,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id_no', 'name', 'email', 'year', 'user_type']
+        fields = ['id_no', 'name', 'email', 'gender', 'year', 'user_type']
         read_only_fields = ['id_no', 'user_type']
 
 
@@ -32,7 +32,8 @@ class UserDetailSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = User
-        fields = ['id_no', 'name', 'email', 'branch', 'year', 'user_type', 'created_at', 'updated_at']
+        fields = ['id_no', 'name', 'email', 'gender', 'branch', 'year', 'user_type',
+                  'created_at', 'updated_at']
         read_only_fields = ['id_no', 'user_type', 'created_at', 'updated_at']
 
 
@@ -45,7 +46,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = User
-        fields = ['id_no', 'email', 'name', 'password', 'password_confirm']
+        fields = ['id_no', 'email', 'name', 'gender', 'password', 'password_confirm']
     
     def validate(self, attrs):
         # Check if passwords match
@@ -62,9 +63,10 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             id_no=validated_data['id_no'],
             email=validated_data['email'],
             name=validated_data['name'],
-            password=validated_data['password']
+            password=validated_data['password'],
+            gender=validated_data.get('gender', ''),
         )
-        
+
         return user
 
 
@@ -93,6 +95,7 @@ class UserAdminCreateSerializer(UserRegisterSerializer):
             email=validated_data['email'],
             name=validated_data['name'],
             password=validated_data['password'],
+            gender=validated_data.get('gender', ''),
         )
 
 
@@ -106,7 +109,8 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = User
-        fields = ['name', 'email', 'current_password', 'new_password', 'new_password_confirm']
+        fields = ['name', 'email', 'gender', 'current_password', 'new_password',
+                  'new_password_confirm']
     
     def validate(self, attrs):
         # If changing password, check current password and confirm new password

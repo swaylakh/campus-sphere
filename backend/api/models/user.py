@@ -52,13 +52,23 @@ class User(AbstractBaseUser, PermissionsMixin):
         ('maintainer', 'Maintainer'),
         ('user', 'Regular User'),
     )
-    
+
+    GENDER_CHOICES = (
+        ('male', 'Male'),
+        ('female', 'Female'),
+    )
+
     id_no = models.CharField(max_length=20, primary_key=True, unique=True, 
                            verbose_name="ID Number")
     email = models.EmailField(max_length=255, unique=True, 
                             validators=[EmailValidator()])
     name = models.CharField(max_length=255)
     password = models.CharField(max_length=255)
+    # Hostels at BITS Goa are single-gender, so an assignment can only be
+    # validated if we know the student's gender. Blank is allowed for accounts
+    # created before this field existed and for staff accounts, which are never
+    # assigned a room.
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, blank=True)
     # Branch and Year are derived attributes from Course, implemented as properties
     
     # User type for permission levels

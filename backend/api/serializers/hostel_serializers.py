@@ -36,7 +36,7 @@ class HostelSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Hostel
-        fields = ['id', 'hostel_name', 'location', 'total_rooms', 'warden',
+        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms', 'warden',
                   'rooms_count', 'initial_rooms']
 
     def get_rooms_count(self, obj):
@@ -62,7 +62,7 @@ class HostelDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Hostel
-        fields = ['id', 'hostel_name', 'location', 'total_rooms', 'warden', 'rooms']
+        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms', 'warden', 'rooms']
 
 
 class OccupancySerializer(serializers.ModelSerializer):
@@ -101,6 +101,10 @@ class OccupancySerializer(serializers.ModelSerializer):
 
         occupant = User.objects.get(id_no=validated_data.pop('occupant_id'))
         room = Room.objects.get(id=validated_data.pop('room_id'))
+        if not room.hostel.accepts(occupant):
+            raise serializers.ValidationError(
+                f'{room.hostel.hostel_name} is a '
+                f'{room.hostel.get_gender_display().lower()} and cannot house this student.')
         # Reassignment closes the previous occupancy rather than failing, which
         # is what the old "user already has an active assignment" error did.
         return Occupancy.assign(occupant, room, from_date=validated_data.get('from_date'))

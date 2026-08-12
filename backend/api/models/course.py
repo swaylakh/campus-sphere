@@ -5,9 +5,21 @@ class Course(models.Model):
     """
     Course model representing academic courses in the university
     """
+    COURSE_TYPE_CHOICES = (
+        ('cdc', 'Compulsory Discipline Course'),
+        ('elective', 'Discipline Elective'),
+        ('other', 'Other'),
+    )
+
     course_id = models.CharField(max_length=20, primary_key=True)
     course_name = models.CharField(max_length=255)
     department = models.CharField(max_length=100)  # Derived from course_id
+    # Instructor-in-charge, as published in the semester's course allotment.
+    instructor = models.CharField(max_length=200, blank=True)
+    course_type = models.CharField(max_length=20, choices=COURSE_TYPE_CHOICES, default='other')
+    # Some courses are offered under a second code for another programme,
+    # e.g. CS F213 is also MAC F212.
+    cross_listed_as = models.CharField(max_length=20, blank=True)
     students = models.ManyToManyField('User', through='Enrollment', related_name='courses')
     
     class Meta:

@@ -8,9 +8,28 @@ class Hostel(models.Model):
     """
     Hostel model representing student accommodation
     """
+    GENDER_CHOICES = (
+        ('boys', "Boys' hostel"),
+        ('girls', "Girls' hostel"),
+    )
+    # Which student gender a hostel houses. BITS Goa hostels are single-gender.
+    GENDER_FOR_USER = {'male': 'boys', 'female': 'girls'}
+
     hostel_name = models.CharField(max_length=100)
     location = models.CharField(max_length=255, default='')
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, default='boys')
     warden = models.CharField(max_length=100, default='')
+
+    def accepts(self, user):
+        """
+        Whether `user` may be housed here.
+
+        Users with no recorded gender are allowed through rather than locked
+        out -- the field is optional, and refusing everyone without it would
+        break accounts created before it existed.
+        """
+        required = self.GENDER_FOR_USER.get(getattr(user, 'gender', ''))
+        return required is None or required == self.gender
 
     @property
     def total_rooms(self):

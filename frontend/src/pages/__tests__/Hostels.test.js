@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Hostels from '../Hostels';
 import hostelService from '../../services/hostel.service';
-import { renderWithProviders, fixtures, notFound } from '../../testUtils';
+import { renderWithProviders, fixtures, notFound, STUDENT, ADMIN } from '../../testUtils';
 
 jest.mock('../../services/hostel.service');
 
@@ -19,8 +19,8 @@ describe('Hostels', () => {
   it('lists the hostels', async () => {
     renderWithProviders(<Hostels />);
 
-    expect(await screen.findByText('Krishna Bhawan')).toBeInTheDocument();
-    expect(screen.getByText('Gandhi Bhawan')).toBeInTheDocument();
+    expect(await screen.findByText('AH-1')).toBeInTheDocument();
+    expect(screen.getByText('CH-3')).toBeInTheDocument();
   });
 
   it('marks the assigned hostel and offers Leave', async () => {
@@ -41,6 +41,7 @@ describe('Hostels', () => {
     hostelService.getMyHostel.mockRejectedValue(notFound());
     renderWithProviders(<Hostels />);
 
+    // AH-1 and DH-1 are boys' hostels; CH-3 is not offered.
     const buttons = await screen.findAllByRole('button', { name: /Assign Me/i });
     expect(buttons).toHaveLength(2);
     expect(screen.queryByText('Your Hostel')).not.toBeInTheDocument();
@@ -65,7 +66,40 @@ describe('Hostels', () => {
 
   it('shows the derived room count', async () => {
     renderWithProviders(<Hostels />);
-    await screen.findByText('Krishna Bhawan');
-    expect(screen.getByText('10')).toBeInTheDocument();
+    await screen.findByText('AH-1');
+    expect(screen.getAllByText('40 rooms')).toHaveLength(fixtures.hostels.length);
+  });
+
+  it("labels boys' and girls' hostels", async () => {
+    renderWithProviders(<Hostels />);
+    // Fixtures are AH-1 (boys), CH-3 (girls), DH-1 (boys).
+    await screen.findByText('AH-1');
+    expect(screen.getAllByText("Boys' hostel")).toHaveLength(2);
+    expect(screen.getAllByText("Girls' hostel")).toHaveLength(1);
+  });
+
+  it('does not offer a male student a place in a girls hostel', async () => {
+    hostelService.getMyHostel.mockRejectedValue(notFound());
+    renderWithProviders(<Hostels />);
+
+    // Only the two boys' hostels are offered; CH-3 has no button at all.
+    const buttons = await screen.findAllByRole('button', { name: /Assign Me/i });
+    expect(buttons).toHaveLength(2);
+  });
+
+  it('offers a female student only the girls hostel', async () => {
+    hostelService.getMyHostel.mockRejectedValue(notFound());
+    renderWithProviders(<Hostels />, { user: { ...STUDENT, gender: 'female' } });
+
+    const buttons = await screen.findAllByRole('button', { name: /Assign Me/i });
+    expect(buttons).toHaveLength(1);
+  });
+
+  it('offers an admin every hostel regardless of gender', async () => {
+    hostelService.getMyHostel.mockRejectedValue(notFound());
+    renderWithProviders(<Hostels />, { user: ADMIN });
+
+    const buttons = await screen.findAllByRole('button', { name: /Assign Me/i });
+    expect(buttons).toHaveLength(3);
   });
 });

@@ -13,6 +13,7 @@ import {
   IconButton,
   InputAdornment,
   CircularProgress,
+  MenuItem,
 } from '@mui/material';
 import {
   Visibility as VisibilityIcon,
@@ -28,6 +29,9 @@ const Register = () => {
     id_no: '',
     name: '',
     email: '',
+    // Hostels on campus are single-gender, so this determines which hostels
+    // the student can be assigned to.
+    gender: '',
     password: '',
     password_confirm: '',
   });
@@ -149,7 +153,25 @@ const Register = () => {
                 disabled={loading || success}
               />
             </Grid>
-            
+
+            <Grid item xs={12}>
+              <TextField
+                select
+                required
+                fullWidth
+                id="gender"
+                label="Gender"
+                name="gender"
+                value={formData.gender}
+                onChange={handleChange}
+                disabled={loading || success}
+                helperText="Used to determine which hostels you can be assigned to."
+              >
+                <MenuItem value="male">Male</MenuItem>
+                <MenuItem value="female">Female</MenuItem>
+              </TextField>
+            </Grid>
+
             <Grid item xs={12} sm={6}>
               <TextField
                 required

@@ -59,7 +59,7 @@ describe('Home dashboard', () => {
   it('shows the hostel card with the assigned room', async () => {
     renderWithProviders(<Home />);
 
-    expect(await screen.findByText('Krishna Bhawan')).toBeInTheDocument();
+    expect(await screen.findByText('AH-1')).toBeInTheDocument();
     expect(screen.getByText(/Room 104/)).toBeInTheDocument();
   });
 

@@ -96,6 +96,13 @@ class HostelViewSet(viewsets.ModelViewSet):
             return Response({"detail": "User not found."},
                             status=status.HTTP_404_NOT_FOUND)
 
+        if not hostel.accepts(target):
+            return Response(
+                {"detail": f"{hostel.hostel_name} is a "
+                           f"{hostel.get_gender_display().lower()} and cannot house this student."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         room_id = request.data.get('room_id')
         if room_id:
             room = Room.objects.filter(id=room_id, hostel=hostel).first()
@@ -205,6 +212,14 @@ class HostelViewSet(viewsets.ModelViewSet):
             try:
                 # Check if user exists
                 user = User.objects.get(id_no=user_id)
+
+                if not hostel.accepts(user):
+                    results['failed'].append({
+                        'user_id': user_id,
+                        'reason': f"{hostel.hostel_name} is a "
+                                  f"{hostel.get_gender_display().lower()}",
+                    })
+                    continue
 
                 # Closes any previous occupancy first. Doing this by hand used to
                 # fail: Occupancy.occupant was the primary key, so creating the

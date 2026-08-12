@@ -1,18 +1,21 @@
 # Campus Sphere
 
-Campus Sphere is a campus management platform for students. It lets students
-manage course enrollments, view hostel and room assignments, join clubs, and
-register for events, with an administrative tier for staff.
+Campus Sphere is a campus management platform for **BITS Pilani K K Birla Goa
+Campus**. It lets students manage course enrollments, view hostel and room
+assignments, join clubs, and register for events, with an administrative tier
+for staff.
 
 ## Features
 
 - **Authentication**: Registration, login, JWT sessions with refresh, logout
   with token revocation, and profile/password management
-- **Courses**: Browse and search courses, enrol and unenrol, view course details
-  and enrolled students; admins can create, edit and bulk enrol/unenrol
-- **Hostels**: Browse hostels, see your own room assignment, assign yourself to
-  a room or move to another; admins can create hostels, add rooms in bulk and
-  assign students
+- **Courses**: Browse and search the semester's courses with their
+  instructor-in-charge, enrol and unenrol, view course details and enrolled
+  students; admins can create, edit and bulk enrol/unenrol
+- **Hostels**: All 22 campus hostels (DH1-6, AH1-9, CH1-7). See your own room
+  assignment, assign yourself to a room or move to another; admins can create
+  hostels, add rooms in bulk and assign students. Hostels are single-gender --
+  CH3 through CH7 house women -- and assignment is enforced accordingly
 - **Clubs**: Browse and search clubs, join and leave, view members and their
   roles; club leaders can edit their club and add members, admins can create and
   delete clubs
@@ -136,14 +139,20 @@ npm start
 
 ### Demo accounts
 
-`seed_demo` creates 8 students, 5 courses, 2 hostels, 4 clubs and 6 events
-(a mix of past and future). All accounts share the password `campus123`:
+`seed_demo` loads BITS Goa data: all 22 hostels, the 34 CSIS courses from the
+Semester 1 2026-27 tentative course allotment (with their instructors), the
+campus clubs and festivals, 11 students and 15 events (a mix of past and
+future). All accounts share the password `campus123`:
 
-| Role | ID number |
-|---|---|
-| Developer | `DEV001` |
-| Maintainer | `MAINT001` |
-| Student | `2023A7PS0466G` |
+| Role | ID number | |
+|---|---|---|
+| Developer | `DEV001` | |
+| Maintainer | `MAINT001` | |
+| Student (male) | `2023A7PS0368G` | Swayam Lakhotia |
+| Student (female) | `2023A7PS0512G` | Ananya Iyer |
+
+Log in with the **ID number**, not the email. The two student accounts differ in
+gender so you can see the hostel eligibility rule take effect.
 
 Re-run with `--flush` to reset: `python manage.py seed_demo --flush`.
 
@@ -201,18 +210,20 @@ Re-run with `--flush` to reset: `python manage.py seed_demo --flush`.
 
 ## Database Schema
 
-- **User** — ID number (primary key), name, email, password, user type
-- **Course** / **Enrollment** — courses and who is enrolled in them
-- **Hostel** / **Room** / **Occupancy** — accommodation. A user may hold many
-  occupancy rows over time but only one active (`to_date IS NULL`) at once
+- **User** — ID number (primary key), name, email, password, user type, gender
+- **Course** / **Enrollment** — courses (with instructor-in-charge, CDC/elective
+  type and any cross-listed code) and who is enrolled in them
+- **Hostel** / **Room** / **Occupancy** — accommodation. Each hostel houses one
+  gender and rejects students of the other. A user may hold many occupancy rows
+  over time but only one active (`to_date IS NULL`) at once
 - **Club** / **ClubMembership** — clubs (keyed by name) and their members/roles
 - **Event** / **EventParticipation** — club events, registrations and attendance
 
 ## Testing
 
 ```bash
-cd backend && python manage.py test api    # 98 tests, runs on SQLite
-cd frontend && CI=true npm test            # 44 tests
+cd backend && python manage.py test api    # 105 tests, runs on SQLite
+cd frontend && CI=true npm test            # 48 tests
 ```
 
 The backend suite needs no MySQL server: `settings.py` switches to an in-memory

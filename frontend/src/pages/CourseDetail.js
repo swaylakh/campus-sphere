@@ -387,9 +387,23 @@ const CourseDetail = () => {
                 <SchoolIcon color="primary" sx={{ mr: 1 }} />
                 <Typography variant="body1">
                   Department: {course.department}
+                  {course.course_type === 'cdc' && ' · CDC'}
+                  {course.course_type === 'elective' && ' · Discipline Elective'}
                 </Typography>
               </Box>
-              
+
+              {course.instructor && (
+                <Typography variant="body1" sx={{ mt: 1 }}>
+                  Instructor-in-charge: {course.instructor}
+                </Typography>
+              )}
+
+              {course.cross_listed_as && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  Also offered as {course.cross_listed_as}
+                </Typography>
+              )}
+
               {isEnrolled && (
                 <Chip
                   label="You are enrolled in this course"

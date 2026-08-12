@@ -25,7 +25,7 @@ class HostelReadTests(APITestBase):
 
         response = self.client.get(f'/api/hostels/{self.hostel.id}/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['hostel_name'], 'Krishna Bhawan')
+        self.assertEqual(response.data['hostel_name'], 'AH-1')
 
     def test_total_rooms_is_derived_from_actual_rooms(self):
         """It used to be a stored column set by hand and never reconciled."""
@@ -169,6 +169,68 @@ class SelfServiceAssignmentTests(APITestBase):
         self.assertEqual(self.client.post(
             f'/api/hostels/{self.hostel.id}/assign/',
             {'room_id': self.other_room.id}, format='json').status_code, 404)
+
+
+class GenderRuleTests(APITestBase):
+    """Hostels at BITS Goa are single-gender: CH3-CH7 house women, the rest men."""
+
+    def test_student_cannot_assign_to_a_hostel_of_the_other_gender(self):
+        self.login(self.student)  # male
+        response = self.client.post(
+            f'/api/hostels/{self.girls_hostel.id}/assign/',
+            {'room_id': self.girls_room.id}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("girls' hostel", str(response.data).lower())
+        self.assertIsNone(Occupancy.active_for(self.student))
+
+    def test_student_can_assign_to_a_matching_hostel(self):
+        self.login(self.female_student)
+        response = self.client.post(
+            f'/api/hostels/{self.girls_hostel.id}/assign/',
+            {'room_id': self.girls_room.id}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_admin_cannot_override_the_gender_rule(self):
+        self.login(self.maintainer)
+        response = self.client.post(
+            f'/api/hostels/{self.girls_hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.girls_room.id}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_bulk_assign_reports_ineligible_students_instead_of_housing_them(self):
+        self.login(self.maintainer)
+        response = self.client.post(f'/api/hostels/{self.girls_hostel.id}/bulk_assign/', {
+            'user_ids': [self.female_student.id_no, self.student.id_no],
+            'room_id': self.girls_room.id,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([s['user_id'] for s in response.data['success']],
+                         [self.female_student.id_no])
+        self.assertEqual([f['user_id'] for f in response.data['failed']],
+                         [self.student.id_no])
+
+    def test_users_without_a_recorded_gender_are_not_locked_out(self):
+        """The field is optional, so accounts predating it must still work."""
+        self.login(self.maintainer)  # created without a gender
+        response = self.client.post(
+            f'/api/hostels/{self.girls_hostel.id}/assign/',
+            {'room_id': self.girls_room.id}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_serializer_rejects_a_mismatched_occupancy(self):
+        self.login(self.maintainer)
+        response = self.client.post('/api/occupancies/', {
+            'occupant_id': self.student.id_no,
+            'room_id': self.girls_room.id,
+            'from_date': str(date.today()),
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_hostel_gender_is_exposed_to_the_client(self):
+        self.login(self.student)
+        response = self.client.get(f'/api/hostels/{self.girls_hostel.id}/')
+        self.assertEqual(response.data['gender'], 'girls')
 
 
 class BulkAssignTests(APITestBase):

@@ -35,20 +35,28 @@ class APITestBase(APITestCase):
         cls.maintainer = User.objects.create_maintainer(
             id_no='MAINT001', email='maint@campus.edu', name='Maintainer', password=PASSWORD)
         cls.student = User.objects.create_user(
-            id_no='2023A7PS0001G', email='student@campus.edu', name='Student One', password=PASSWORD)
+            id_no='2023A7PS0001G', email='student@campus.edu', name='Student One',
+            password=PASSWORD, gender='male')
         cls.other_student = User.objects.create_user(
-            id_no='2023A7PS0002G', email='other@campus.edu', name='Student Two', password=PASSWORD)
+            id_no='2023A7PS0002G', email='other@campus.edu', name='Student Two',
+            password=PASSWORD, gender='male')
+        cls.female_student = User.objects.create_user(
+            id_no='2023A7PS0003G', email='third@campus.edu', name='Student Three',
+            password=PASSWORD, gender='female')
 
         cls.course = Course.objects.create(course_id='CS F211', course_name='Data Structures')
         cls.other_course = Course.objects.create(course_id='MATH F211', course_name='Mathematics III')
 
         cls.hostel = Hostel.objects.create(
-            hostel_name='Krishna Bhawan', location='North Campus', warden='Dr. Iyer')
+            hostel_name='AH-1', location='BITS Goa', gender='boys')
         cls.room_a = Room.objects.create(hostel=cls.hostel, room_number='101')
         cls.room_b = Room.objects.create(hostel=cls.hostel, room_number='102')
         cls.room_c = Room.objects.create(hostel=cls.hostel, room_number='103')
         cls.other_hostel = Hostel.objects.create(
-            hostel_name='Gandhi Bhawan', location='South Campus', warden='Dr. Banerjee')
+            hostel_name='DH-1', location='BITS Goa', gender='boys')
+        cls.girls_hostel = Hostel.objects.create(
+            hostel_name='CH-3', location='BITS Goa', gender='girls')
+        cls.girls_room = Room.objects.create(hostel=cls.girls_hostel, room_number='301')
         cls.other_room = Room.objects.create(hostel=cls.other_hostel, room_number='201')
 
         cls.club = Club.objects.create(

@@ -9,7 +9,8 @@ class CourseSerializer(serializers.ModelSerializer):
     """
     class Meta:
         model = Course
-        fields = ['course_id', 'course_name', 'department']
+        fields = ['course_id', 'course_name', 'department', 'instructor',
+                  'course_type', 'cross_listed_as']
         read_only_fields = ['department']  # Department is derived from course_id
 
 
@@ -21,7 +22,8 @@ class CourseDetailSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Course
-        fields = ['course_id', 'course_name', 'department', 'students_count']
+        fields = ['course_id', 'course_name', 'department', 'instructor',
+                  'course_type', 'cross_listed_as', 'students_count']
         read_only_fields = ['department']
     
     def get_students_count(self, obj):

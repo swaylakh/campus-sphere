@@ -245,22 +245,36 @@ const Courses = () => {
                   <Typography variant="body1" gutterBottom>
                     {course.course_name}
                   </Typography>
-                  
-                  <Divider sx={{ my: 1 }} />
-                  
-                  <Box display="flex" alignItems="center" mt={1}>
+
+                  {course.instructor && (
                     <Typography variant="body2" color="text.secondary">
-                      Department:
+                      Instructor: {course.instructor}
                     </Typography>
-                    <Chip 
-                      label={course.department} 
-                      size="small" 
-                      color="primary" 
+                  )}
+
+                  {course.cross_listed_as && (
+                    <Typography variant="body2" color="text.secondary">
+                      Also offered as {course.cross_listed_as}
+                    </Typography>
+                  )}
+
+                  <Divider sx={{ my: 1 }} />
+
+                  <Box display="flex" alignItems="center" mt={1} gap={1} flexWrap="wrap">
+                    <Chip
+                      label={course.department}
+                      size="small"
+                      color="primary"
                       variant="outlined"
-                      sx={{ ml: 1 }}
                     />
+                    {course.course_type === 'cdc' && (
+                      <Chip label="CDC" size="small" color="primary" />
+                    )}
+                    {course.course_type === 'elective' && (
+                      <Chip label="Elective" size="small" />
+                    )}
                   </Box>
-                  
+
                   {isEnrolled(course.course_id) && (
                     <Chip
                       label="Enrolled"

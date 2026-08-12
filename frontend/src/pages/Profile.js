@@ -165,6 +165,13 @@ const Profile = () => {
                   size="small"
                   sx={{ mr: 1, mb: 1 }}
                 />
+                {user?.gender && (
+                  <Chip
+                    label={user.gender === 'female' ? 'Female' : 'Male'}
+                    size="small"
+                    sx={{ mr: 1, mb: 1 }}
+                  />
+                )}
                 <Chip
                   icon={user?.user_type === 'developer' ? <GroupIcon /> : <HomeIcon />}
                   label={`Role: ${user?.user_type}`}
