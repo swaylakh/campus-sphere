@@ -50,6 +50,8 @@ const ClubDetail = () => {
   // Dialog states
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
+  const [openAddMemberDialog, setOpenAddMemberDialog] = useState(false);
+  const [newMember, setNewMember] = useState('');
   const [editedClub, setEditedClub] = useState({
     club_name: '',
     description: '',
@@ -195,6 +197,30 @@ const ClubDetail = () => {
     }
   };
   
+  // Handle adding a member (admin only)
+  const handleAddMember = async () => {
+    try {
+      await clubService.addMember(clubId, newMember);
+      // Refresh members list
+      const membersResponse = await clubService.getClubMembers(clubId);
+      setMembers(membersResponse.data.members || []);
+      setSuccess('Member added successfully.');
+      setNewMember('');
+      setOpenAddMemberDialog(false);
+      
+      setTimeout(() => {
+        setSuccess(null);
+      }, 3000);
+    } catch (err) {
+      console.error('Failed to add member:', err.response?.data || err);
+      setError(err.response?.data?.detail || 'Failed to add member.');
+      
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+    }
+  };
+
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="70vh">
@@ -300,8 +326,17 @@ const ClubDetail = () => {
                     color="error"
                     startIcon={<DeleteIcon />}
                     onClick={() => setOpenDeleteDialog(true)}
+                    sx={{ mr: 1 }}
                   >
                     Delete
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    startIcon={<AddCircleIcon />}
+                    onClick={() => setOpenAddMemberDialog(true)}
+                  >
+                    Add Member
                   </Button>
                 </>
               )}
@@ -464,6 +499,40 @@ const ClubDetail = () => {
           </Button>
           <Button onClick={handleDeleteClub} color="error" variant="contained">
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Add Member Dialog */}
+      <Dialog open={openAddMemberDialog} onClose={() => setOpenAddMemberDialog(false)}>
+        <DialogTitle>Add Member to Club</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            Enter the user identifier (ID or email) you wish to add to this club:
+          </DialogContentText>
+          <TextField
+            autoFocus
+            margin="dense"
+            id="new-member"
+            label="User ID or Email"
+            type="text"
+            fullWidth
+            variant="outlined"
+            value={newMember}
+            onChange={(e) => setNewMember(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenAddMemberDialog(false)} color="primary">
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleAddMember} 
+            color="primary"
+            variant="contained"
+            disabled={!newMember}
+          >
+            Add Member
           </Button>
         </DialogActions>
       </Dialog>

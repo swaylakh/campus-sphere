@@ -6,12 +6,18 @@ __pycache__/
 *.pyd
 
 .vscode/
-# Ignore Django migrations
-**/migrations/
-!**/migrations/__init__.py
 .env
+.env.local
 
 # Node.js dependencies
 node_modules/
-package-lock.json
 .DS_Store
+
+# Build output
+frontend/build/
+
+# Test / coverage artifacts
+.pytest_cache/
+htmlcov/
+.coverage
+coverage/

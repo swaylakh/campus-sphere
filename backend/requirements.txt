@@ -1,8 +1,9 @@
 Django==4.2.7
 djangorestframework==3.14.0
-djangorestframework-simplejwt==5.3.0
+# 5.3.0 imported pkg_resources, which is absent from Python 3.12 virtualenvs and
+# was removed outright by setuptools 81. 5.5.x dropped the dependency.
+djangorestframework-simplejwt==5.5.1
 django-cors-headers==4.3.0
 mysql-connector-python==8.2.0
-Pillow==10.1.0
 python-dotenv==1.0.0
 gunicorn==21.2.0

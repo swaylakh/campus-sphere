@@ -31,10 +31,12 @@ import {
   RemoveCircle as RemoveCircleIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
+
 import clubService from '../services/club.service';
 
 const Clubs = () => {
   const { user, isAdmin } = useAuth();
+
   const [clubs, setClubs] = useState([]);
   const [joinedClubs, setJoinedClubs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,7 +48,6 @@ const Clubs = () => {
     club_name: '',
     description: '',
     category: '',
-    faculty_advisor: '',
   });
   
   // Fetch clubs data
@@ -55,13 +56,16 @@ const Clubs = () => {
       try {
         const [allClubsResponse, myClubsResponse] = await Promise.all([
           clubService.getAllClubs(),
-          clubService.getMyClubs(),
+          clubService.getUserClubs(),
         ]);
         
+        // All clubs are returned with { name, type, description }
         setClubs(allClubsResponse.data);
         
-        // Extract IDs of joined clubs
-        const joinedClubIds = myClubsResponse.data.map(club => club.club_id);
+        // Use club.name as the unique identifier, filter out undefined names
+        const joinedClubIds = myClubsResponse.data
+          .map(club => club.name || club.club_name)
+          .filter(name => name !== undefined);  // Add this filter
         setJoinedClubs(joinedClubIds);
       } catch (err) {
         console.error('Error fetching clubs:', err);
@@ -121,21 +125,26 @@ const Clubs = () => {
   // Handle club creation (admin only)
   const handleCreateClub = async () => {
     try {
-      await clubService.createClub(newClub);
+      const clubData = {
+        name: newClub.club_name,
+        type: newClub.category,
+        description: newClub.description,
+      };
+      await clubService.createClub(clubData);
       // Refresh club list
       const response = await clubService.getAllClubs();
       setClubs(response.data);
       
       setSuccess('Club created successfully!');
       setOpenAddDialog(false);
-      setNewClub({ club_name: '', description: '', category: '', faculty_advisor: '' });
+      setNewClub({ club_name: '', description: '', category: '' });
       
       // Reset success message after 3 seconds
       setTimeout(() => {
         setSuccess(null);
       }, 3000);
     } catch (err) {
-      console.error('Club creation failed:', err);
+      console.error('Club creation failed:', err.response?.data || err);
       setError(err.response?.data?.detail || 'Failed to create club. Please try again.');
       
       // Reset error message after 3 seconds
@@ -151,15 +160,21 @@ const Clubs = () => {
   };
   
   // Filter clubs based on search term
-  const filteredClubs = clubs.filter(club => 
-    club.club_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (club.description && club.description.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (club.category && club.category.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const filteredClubs = clubs.filter(club => {
+    const clubName = (club.club_name || club.name || "").toLowerCase();
+    const description = (club.description || "").toLowerCase();
+    const category = (club.category || club.type || "").toLowerCase();
+    const term = searchTerm.toLowerCase();
+    return clubName.includes(term) || description.includes(term) || category.includes(term);
+  });
   
   // Check if user is a member of a club
-  const isMember = (clubId) => {
-    return joinedClubs.includes(clubId);
+  const isMember = (id) => {
+    if (!id) return false;  // Handle undefined id
+    return joinedClubs
+      .filter(name => name) // Filter out any undefined names
+      .map(name => name.toLowerCase())
+      .includes(id.toLowerCase());
   };
   
   if (loading) {
@@ -186,13 +201,11 @@ const Clubs = () => {
           {error}
         </Alert>
       )}
-      
       {success && (
         <Alert severity="success" sx={{ mb: 2 }}>
           {success}
         </Alert>
       )}
-      
       <Paper sx={{ p: 2, mb: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
           <TextField
@@ -209,7 +222,6 @@ const Clubs = () => {
               ),
             }}
           />
-          
           {isAdmin() && (
             <Button
               variant="contained"
@@ -222,7 +234,6 @@ const Clubs = () => {
           )}
         </Box>
       </Paper>
-      
       {filteredClubs.length === 0 ? (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <Typography variant="h6">No clubs found</Typography>
@@ -232,86 +243,86 @@ const Clubs = () => {
         </Paper>
       ) : (
         <Grid container spacing={3}>
-          {filteredClubs.map((club) => (
-            <Grid item xs={12} sm={6} md={4} key={club.club_id}>
-              <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                <CardContent sx={{ flexGrow: 1 }}>
-                  <Box display="flex" alignItems="center" mb={1}>
-                    <GroupsIcon color="primary" sx={{ mr: 1 }} />
-                    <Typography variant="h6" component="h2">
-                      {club.club_name}
+          {filteredClubs.map((club) => {
+            // Use the club's name as the identifier (fallback to club_name if available)
+            const clubId = (club.club_name || club.name || "Unknown Club");
+            return (
+              <Grid item xs={12} sm={6} md={4} key={clubId}>
+                <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                  <CardContent sx={{ flexGrow: 1 }}>
+                    <Box display="flex" alignItems="center" mb={1}>
+                      <GroupsIcon color="primary" sx={{ mr: 1 }} />
+                      <Typography variant="h6" component="h2">
+                        {clubId}
+                      </Typography>
+                    </Box>
+                    
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      {club.description && club.description.length > 100
+                        ? `${club.description.substring(0, 100)}...`
+                        : club.description}
                     </Typography>
-                  </Box>
+                    
+                    <Divider sx={{ my: 1 }} />
+                    
+                    <Box display="flex" alignItems="center" mt={1}>
+                      <Typography variant="body2" color="text.secondary">
+                        Category:
+                      </Typography>
+                      <Chip 
+                        label={club.category || club.type || 'General'} 
+                        size="small" 
+                        color="primary" 
+                        variant="outlined"
+                        sx={{ ml: 1 }}
+                      />
+                    </Box>
+                    
+                    {isMember(clubId) && (
+                      <Chip
+                        label="Member"
+                        color="success"
+                        size="small"
+                        sx={{ mt: 1 }}
+                      />
+                    )}
+                  </CardContent>
                   
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    {club.description && club.description.length > 100
-                      ? `${club.description.substring(0, 100)}...`
-                      : club.description}
-                  </Typography>
-                  
-                  <Divider sx={{ my: 1 }} />
-                  
-                  <Box display="flex" alignItems="center" mt={1}>
-                    <Typography variant="body2" color="text.secondary">
-                      Category:
-                    </Typography>
-                    <Chip 
-                      label={club.category || 'General'} 
+                  <CardActions>
+                    <Button 
                       size="small" 
-                      color="primary" 
-                      variant="outlined"
-                      sx={{ ml: 1 }}
-                    />
-                  </Box>
-                  
-                  <Typography variant="body2" mt={1}>
-                    Faculty Advisor: {club.faculty_advisor}
-                  </Typography>
-                  
-                  {isMember(club.club_id) && (
-                    <Chip
-                      label="Member"
-                      color="success"
-                      size="small"
-                      sx={{ mt: 1 }}
-                    />
-                  )}
-                </CardContent>
-                
-                <CardActions>
-                  <Button 
-                    size="small" 
-                    component={RouterLink} 
-                    to={`/clubs/${club.club_id}`}
-                  >
-                    View Details
-                  </Button>
-                  
-                  {isMember(club.club_id) ? (
-                    <Button
-                      size="small"
-                      color="error"
-                      startIcon={<RemoveCircleIcon />}
-                      onClick={() => handleLeave(club.club_id)}
-                      sx={{ ml: 'auto' }}
+                      component={RouterLink} 
+                      to={`/clubs/${encodeURIComponent(clubId)}`}  // encode the club name
                     >
-                      Leave
+                      View Details
                     </Button>
-                  ) : (
-                    <Button
-                      size="small"
-                      color="primary"
-                      startIcon={<AddCircleIcon />}
-                      onClick={() => handleJoin(club.club_id)}
-                      sx={{ ml: 'auto' }}
-                    >
-                      Join
-                    </Button>
-                  )}
-                </CardActions>
-              </Card>
-            </Grid>
-          ))}
+                    
+                    {isMember(clubId) ? (
+                      <Button
+                        size="small"
+                        color="error"
+                        startIcon={<RemoveCircleIcon />}
+                        onClick={() => handleLeave(clubId)}
+                        sx={{ ml: 'auto' }}
+                      >
+                        Leave
+                      </Button>
+                    ) : (
+                      <Button
+                        size="small"
+                        color="primary"
+                        startIcon={<AddCircleIcon />}
+                        onClick={() => handleJoin(clubId)}
+                        sx={{ ml: 'auto' }}
+                      >
+                        Join
+                      </Button>
+                    )}
+                  </CardActions>
+                </Card>
+              </Grid>
+            );
+          })}
         </Grid>
       )}
       
@@ -357,16 +368,6 @@ const Clubs = () => {
             value={newClub.category}
             onChange={(e) => setNewClub({ ...newClub, category: e.target.value })}
             sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            id="faculty_advisor"
-            label="Faculty Advisor"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={newClub.faculty_advisor}
-            onChange={(e) => setNewClub({ ...newClub, faculty_advisor: e.target.value })}
           />
         </DialogContent>
         <DialogActions>
