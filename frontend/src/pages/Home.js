@@ -300,9 +300,6 @@ const Dashboard = () => {
                 <Typography variant="body2" color="text.secondary">
                   Room {data.hostel.room_number} | {data.hostel.location}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Warden: {data.hostel.warden}
-                </Typography>
               </Box>
             ) : (
               <Typography variant="body1" color="text.secondary">

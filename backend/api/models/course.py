@@ -1,5 +1,7 @@
 from django.db import models
 
+from .approval import ApprovableMixin, ApprovalStatus
+
 
 class Course(models.Model):
     """
@@ -20,14 +22,25 @@ class Course(models.Model):
     # Some courses are offered under a second code for another programme,
     # e.g. CS F213 is also MAC F212.
     cross_listed_as = models.CharField(max_length=20, blank=True)
-    students = models.ManyToManyField('User', through='Enrollment', related_name='courses')
+    # through_fields is required because Enrollment now has two FKs to User
+    # (the applicant, and the admin who decided the application).
+    students = models.ManyToManyField(
+        'User', through='Enrollment', through_fields=('course', 'user'),
+        related_name='courses')
     
     class Meta:
         ordering = ['course_id']
     
+    @property
+    def approved_students(self):
+        """Only students whose application was approved are actually enrolled."""
+        from .user import User
+        return User.objects.filter(
+            enrollment__course=self, enrollment__status=ApprovalStatus.APPROVED)
+
     def __str__(self):
         return f"{self.course_id}: {self.course_name}"
-    
+
     def save(self, *args, **kwargs):
         """
         Override save to derive department from course_id
@@ -41,16 +54,24 @@ class Course(models.Model):
         super().save(*args, **kwargs)
 
 
-class Enrollment(models.Model):
+class Enrollment(ApprovableMixin):
     """
-    Represents the enrollment relationship between users and courses
+    A student's application to a course.
+
+    Students apply; only campus admins (maintainer/developer) approve. A row in
+    `pending` is a request, not an enrolment -- everything that counts students
+    filters on status='approved'.
     """
     user = models.ForeignKey('User', on_delete=models.CASCADE)
     course = models.ForeignKey(Course, on_delete=models.CASCADE)
     enrollment_date = models.DateTimeField(auto_now_add=True)
-    
+    decided_by = models.ForeignKey(
+        'User', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='enrollment_decisions')
+
     class Meta:
-        unique_together = ('user', 'course')  # A user can enroll in a course only once
-    
+        unique_together = ('user', 'course')  # A user can apply to a course only once
+        ordering = ['-enrollment_date']
+
     def __str__(self):
-        return f"{self.user.name} enrolled in {self.course.course_id}"
+        return f"{self.user.name} - {self.course.course_id} ({self.get_status_display()})"

@@ -16,7 +16,11 @@ import eventService from '../services/event.service';
 import clubService from '../services/club.service';
 
 const Events = () => {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
+  // Only a club's leader or coordinator (or a campus admin) may create events
+  // for it; the server enforces the same rule.
+  const ledClubs = user?.leads_clubs || [];
+  const canCreateEvents = isAdmin() || ledClubs.length > 0;
   const [events, setEvents] = useState([]);
   const [clubs, setClubs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -197,7 +201,7 @@ const Events = () => {
               label="Include past events"
             />
 
-            {isAdmin() && (
+            {canCreateEvents && (
               <Button
                 variant="contained"
                 color="primary"
@@ -373,11 +377,14 @@ const Events = () => {
             }}
           >
             <option value="" disabled>Select a club</option>
-            {clubs.map((club) => (
-              <option key={club.name} value={club.name}>
-                {club.name}
-              </option>
-            ))}
+            {/* Non-admins may only create events for clubs they run. */}
+            {clubs
+              .filter((club) => isAdmin() || ledClubs.includes(club.name))
+              .map((club) => (
+                <option key={club.name} value={club.name}>
+                  {club.name}
+                </option>
+              ))}
           </TextField>
         </DialogContent>
         <DialogActions>

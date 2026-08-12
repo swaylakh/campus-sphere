@@ -53,8 +53,21 @@ const courseService = {
   },
   
   // Get all enrollments
-  getAllEnrollments: async () => {
-    return api.get('/enrollments/');
+  getAllEnrollments: async (params = {}) => {
+    return api.get('/enrollments/', { params });
+  },
+
+  // Course applications awaiting an admin decision.
+  getPendingEnrollments: async () => {
+    return api.get('/enrollments/pending/');
+  },
+
+  approveEnrollment: async (id) => {
+    return api.post(`/enrollments/${id}/approve/`);
+  },
+
+  rejectEnrollment: async (id) => {
+    return api.post(`/enrollments/${id}/reject/`);
   },
   
   // Create enrollment (admin only)

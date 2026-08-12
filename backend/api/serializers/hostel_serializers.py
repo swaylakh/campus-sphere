@@ -36,7 +36,7 @@ class HostelSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Hostel
-        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms', 'warden',
+        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms',
                   'rooms_count', 'initial_rooms']
 
     def get_rooms_count(self, obj):
@@ -62,7 +62,7 @@ class HostelDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Hostel
-        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms', 'warden', 'rooms']
+        fields = ['id', 'hostel_name', 'location', 'gender', 'total_rooms', 'rooms']
 
 
 class OccupancySerializer(serializers.ModelSerializer):

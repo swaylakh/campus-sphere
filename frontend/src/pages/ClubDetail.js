@@ -21,6 +21,7 @@ import {
   DialogContentText,
   DialogTitle,
   TextField,
+  MenuItem,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -28,6 +29,9 @@ import {
   Delete as DeleteIcon,
   AddCircle as AddCircleIcon,
   RemoveCircle as RemoveCircleIcon,
+  Check as CheckIcon,
+  Close as CloseIcon,
+  MilitaryTech as LeaderIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import clubService from '../services/club.service';
@@ -40,7 +44,10 @@ const ClubDetail = () => {
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
-  const [isMember, setIsMember] = useState(false);
+  // 'approved' | 'pending' | 'rejected' | undefined
+  const [membershipStatus, setMembershipStatus] = useState(undefined);
+  const [myRole, setMyRole] = useState(null);
+  const [joinRequests, setJoinRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -50,6 +57,8 @@ const ClubDetail = () => {
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [openAddMemberDialog, setOpenAddMemberDialog] = useState(false);
   const [newMember, setNewMember] = useState('');
+  const [openTransferDialog, setOpenTransferDialog] = useState(false);
+  const [transferTo, setTransferTo] = useState('');
   const [editedClub, setEditedClub] = useState({ type: '', description: '' });
 
   const flashSuccess = (message) => {
@@ -80,9 +89,12 @@ const ClubDetail = () => {
     setClub(clubResponse.data);
     setMembers(extractMembers(clubResponse.data));
 
-    // /club-memberships/my_clubs/ returns membership objects, not clubs.
-    const joined = (myClubsResponse.data || []).map((m) => m.club?.name);
-    setIsMember(joined.some((name) => name?.toLowerCase() === clubName.toLowerCase()));
+    // /club-memberships/my_clubs/ returns membership objects, not clubs, and
+    // now includes pending applications.
+    const mine = (myClubsResponse.data || []).find(
+      (m) => m.club?.name?.toLowerCase() === clubName.toLowerCase());
+    setMembershipStatus(mine?.status);
+    setMyRole(mine?.status === 'approved' ? mine.role : null);
 
     setEditedClub({
       type: clubResponse.data.type || '',
@@ -90,11 +102,23 @@ const ClubDetail = () => {
     });
   }, [clubName]);
 
+  // Only leaders and admins may read the request queue; anyone else gets 403,
+  // which is expected rather than an error worth surfacing.
+  const loadRequests = useCallback(async () => {
+    try {
+      const response = await clubService.getClubRequests(clubName);
+      setJoinRequests(response.data || []);
+    } catch (err) {
+      setJoinRequests([]);
+    }
+  }, [clubName]);
+
   useEffect(() => {
     let active = true;
     const fetchData = async () => {
       try {
         await loadClub();
+        await loadRequests();
       } catch (err) {
         if (active) {
           console.error('Error fetching club details:', err);
@@ -108,7 +132,7 @@ const ClubDetail = () => {
     return () => {
       active = false;
     };
-  }, [loadClub]);
+  }, [loadClub, loadRequests]);
 
   const refreshMembers = async () => {
     const response = await clubService.getClubByName(clubName);
@@ -119,9 +143,9 @@ const ClubDetail = () => {
   const handleJoin = async () => {
     try {
       await clubService.joinClub(clubName);
-      setIsMember(true);
+      setMembershipStatus('pending');
       await refreshMembers();
-      flashSuccess('Successfully joined the club.');
+      flashSuccess('Application submitted. A club leader will review it.');
     } catch (err) {
       console.error('Join failed:', err);
       flashError(err.response?.data?.detail || 'Failed to join the club. Please try again.');
@@ -131,9 +155,10 @@ const ClubDetail = () => {
   const handleLeave = async () => {
     try {
       await clubService.leaveClub(clubName);
-      setIsMember(false);
+      setMembershipStatus(undefined);
+      setMyRole(null);
       await refreshMembers();
-      flashSuccess('Successfully left the club.');
+      flashSuccess('You have left the club.');
     } catch (err) {
       console.error('Leave failed:', err);
       flashError(err.response?.data?.detail || 'Failed to leave the club. Please try again.');
@@ -168,6 +193,7 @@ const ClubDetail = () => {
     try {
       await clubService.addMember(clubName, newMember.trim());
       await refreshMembers();
+      await loadRequests();
       setNewMember('');
       setOpenAddMemberDialog(false);
       flashSuccess('Member added successfully.');
@@ -176,6 +202,39 @@ const ClubDetail = () => {
       flashError(err.response?.data?.detail || 'Failed to add member.');
     }
   };
+
+  const handleDecision = async (membershipId, approve) => {
+    try {
+      await (approve
+        ? clubService.approveMembership(membershipId)
+        : clubService.rejectMembership(membershipId));
+      await Promise.all([refreshMembers(), loadRequests()]);
+      flashSuccess(approve ? 'Member approved.' : 'Request rejected.');
+    } catch (err) {
+      console.error('Decision failed:', err);
+      flashError(err.response?.data?.detail || 'Could not record that decision.');
+    }
+  };
+
+  const handleTransfer = async () => {
+    try {
+      await clubService.transferLeadership(clubName, transferTo);
+      await refreshMembers();
+      // The outgoing leader becomes an ordinary member.
+      setMyRole('member');
+      setOpenTransferDialog(false);
+      setTransferTo('');
+      flashSuccess('Leadership transferred.');
+    } catch (err) {
+      console.error('Transfer failed:', err);
+      flashError(err.response?.data?.detail || 'Could not transfer leadership.');
+    }
+  };
+
+  const isMember = membershipStatus === 'approved';
+  const hasApplied = membershipStatus === 'pending';
+  // Leaders and coordinators run the club; campus admins can too.
+  const canManage = isAdmin() || ['leader', 'coordinator'].includes(myRole);
 
   if (loading) {
     return (
@@ -255,34 +314,42 @@ const ClubDetail = () => {
 
               {isMember && (
                 <Chip
-                  label="You are a member of this club"
+                  label={myRole === 'member'
+                    ? 'You are a member of this club'
+                    : `You are a ${myRole} of this club`}
                   color="success"
+                  variant="outlined"
+                  sx={{ mt: 1 }}
+                />
+              )}
+              {hasApplied && (
+                <Chip
+                  label="Your application is pending"
+                  color="warning"
+                  variant="outlined"
+                  sx={{ mt: 1 }}
+                />
+              )}
+              {membershipStatus === 'rejected' && (
+                <Chip
+                  label="Your application was rejected"
+                  color="error"
                   variant="outlined"
                   sx={{ mt: 1 }}
                 />
               )}
             </Box>
 
-            <Box>
-              {isAdmin() && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'flex-end' }}>
+              {canManage && (
                 <>
                   <Button
                     variant="outlined"
                     color="primary"
                     startIcon={<EditIcon />}
                     onClick={() => setOpenEditDialog(true)}
-                    sx={{ mr: 1 }}
                   >
                     Edit
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    color="error"
-                    startIcon={<DeleteIcon />}
-                    onClick={() => setOpenDeleteDialog(true)}
-                    sx={{ mr: 1 }}
-                  >
-                    Delete
                   </Button>
                   <Button
                     variant="outlined"
@@ -292,12 +359,89 @@ const ClubDetail = () => {
                   >
                     Add Member
                   </Button>
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    startIcon={<LeaderIcon />}
+                    onClick={() => setOpenTransferDialog(true)}
+                  >
+                    Transfer Leadership
+                  </Button>
                 </>
+              )}
+              {isAdmin() && (
+                <Button
+                  variant="outlined"
+                  color="error"
+                  startIcon={<DeleteIcon />}
+                  onClick={() => setOpenDeleteDialog(true)}
+                >
+                  Delete
+                </Button>
               )}
             </Box>
           </Box>
 
           <Divider sx={{ my: 2 }} />
+
+          {canManage && (
+            <Box sx={{ mt: 3 }}>
+              <Typography variant="h6" component="h2" gutterBottom>
+                Join requests ({joinRequests.length})
+              </Typography>
+
+              {joinRequests.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ pb: 2 }}>
+                  No requests are waiting for a decision.
+                </Typography>
+              ) : (
+                <List>
+                  {joinRequests.map((request) => (
+                    <React.Fragment key={request.id}>
+                      <ListItem
+                        alignItems="flex-start"
+                        secondaryAction={
+                          <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                              size="small"
+                              variant="contained"
+                              color="success"
+                              startIcon={<CheckIcon />}
+                              onClick={() => handleDecision(request.id, true)}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              startIcon={<CloseIcon />}
+                              onClick={() => handleDecision(request.id, false)}
+                            >
+                              Reject
+                            </Button>
+                          </Box>
+                        }
+                      >
+                        <ListItemAvatar>
+                          <Avatar>
+                            {(request.user?.name || '?').charAt(0).toUpperCase()}
+                          </Avatar>
+                        </ListItemAvatar>
+                        <ListItemText
+                          primary={request.user?.name}
+                          secondary={`ID: ${request.user?.id_no}`}
+                        />
+                      </ListItem>
+                      <Divider variant="inset" component="li" />
+                    </React.Fragment>
+                  ))}
+                </List>
+              )}
+
+              <Divider sx={{ my: 2 }} />
+            </Box>
+          )}
 
           <Box sx={{ mt: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
@@ -315,6 +459,16 @@ const ClubDetail = () => {
                 >
                   Leave Club
                 </Button>
+              ) : hasApplied ? (
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  size="small"
+                  startIcon={<RemoveCircleIcon />}
+                  onClick={handleLeave}
+                >
+                  Withdraw Application
+                </Button>
               ) : (
                 <Button
                   variant="contained"
@@ -323,7 +477,7 @@ const ClubDetail = () => {
                   startIcon={<AddCircleIcon />}
                   onClick={handleJoin}
                 >
-                  Join Club
+                  Apply to Join
                 </Button>
               )}
             </Box>
@@ -474,6 +628,46 @@ const ClubDetail = () => {
             disabled={!newMember.trim()}
           >
             Add Member
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Transfer Leadership Dialog */}
+      <Dialog open={openTransferDialog} onClose={() => setOpenTransferDialog(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Transfer leadership of {club.name}</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            Choose the member who should lead this club. They will be able to
+            approve join requests and run the club's events. You will stay in
+            the club as an ordinary member.
+          </DialogContentText>
+          <TextField
+            select
+            fullWidth
+            label="New leader"
+            value={transferTo}
+            onChange={(e) => setTransferTo(e.target.value)}
+          >
+            {members
+              .filter((member) => member.role !== 'leader')
+              .map((member) => (
+                <MenuItem key={member.membershipId} value={member.id_no}>
+                  {member.name} ({member.id_no})
+                </MenuItem>
+              ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenTransferDialog(false)} color="primary">
+            Cancel
+          </Button>
+          <Button
+            onClick={handleTransfer}
+            color="primary"
+            variant="contained"
+            disabled={!transferTo}
+          >
+            Transfer
           </Button>
         </DialogActions>
       </Dialog>

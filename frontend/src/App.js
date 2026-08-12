@@ -25,6 +25,7 @@ import HostelDetail from './pages/HostelDetail.js';
 import Clubs from './pages/Clubs.js';
 import ClubDetail from './pages/ClubDetail.js';
 import Events from './pages/Events.js';
+import Approvals from './pages/Approvals.js';
 import EventDetail from './pages/EventDetail.js';
 
 function App() {
@@ -101,6 +102,12 @@ function App() {
           <Route path="/events/:eventId" element={
             <ProtectedRoute>
               <EventDetail />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/approvals" element={
+            <ProtectedRoute>
+              <Approvals />
             </ProtectedRoute>
           } />
       

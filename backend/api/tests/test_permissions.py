@@ -13,7 +13,7 @@ from .base import PASSWORD, APITestBase
 
 ADMIN_WRITES = [
     ('post', '/api/courses/', {'course_id': 'BIO F101', 'course_name': 'Biology'}),
-    ('post', '/api/hostels/', {'hostel_name': 'New Bhawan', 'location': 'East', 'warden': 'Dr. X'}),
+    ('post', '/api/hostels/', {'hostel_name': 'New Bhawan', 'location': 'East'}),
     ('post', '/api/clubs/', {'name': 'New Club', 'type': 'Cultural', 'description': 'x'}),
 ]
 

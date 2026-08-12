@@ -58,7 +58,6 @@ const HostelDetail = () => {
   const [editedHostel, setEditedHostel] = useState({
     hostel_name: '',
     location: '',
-    warden: '',
   });
   const [openBulkAssignDialog, setOpenBulkAssignDialog] = useState(false);
   const [openCreateRoomsDialog, setOpenCreateRoomsDialog] = useState(false);
@@ -123,7 +122,6 @@ const HostelDetail = () => {
         setEditedHostel({
           hostel_name: hostelResponse.data.hostel_name || '',
           location: hostelResponse.data.location || '',
-          warden: hostelResponse.data.warden || '',
         });
 
       } catch (err) {
@@ -423,10 +421,6 @@ const HostelDetail = () => {
               </Box>
               
               <Typography variant="body1" sx={{ mt: 1 }}>
-                Warden: {hostel.warden}
-              </Typography>
-              
-              <Typography variant="body1" sx={{ mt: 1 }}>
                 Rooms: {hostel.total_rooms}
               </Typography>
 
@@ -590,16 +584,6 @@ const HostelDetail = () => {
           />
           {/* Room count is derived from the actual Room rows -- use the
               "Create Rooms" action rather than typing a number here. */}
-          <TextField
-            margin="dense"
-            id="warden"
-            label="Warden"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={editedHostel.warden}
-            onChange={(e) => setEditedHostel({ ...editedHostel, warden: e.target.value })}
-          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenEditDialog(false)} color="primary">
@@ -611,8 +595,7 @@ const HostelDetail = () => {
             variant="contained"
             disabled={
               !editedHostel.hostel_name ||
-              !editedHostel.location ||
-              !editedHostel.warden
+              !editedHostel.location
             }
           >
             Update

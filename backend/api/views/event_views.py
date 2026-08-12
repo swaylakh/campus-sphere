@@ -2,33 +2,44 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
-from ..models import Event, EventParticipation, ClubMembership
+from ..models import (
+    Event, EventParticipation, ClubMembership, ApprovalStatus, CLUB_ADMIN_ROLES,
+)
 from ..serializers.event_serializers import (
     EventSerializer, EventDetailSerializer, EventParticipationSerializer, UserEventsSerializer
 )
 
 
+def is_campus_admin(user):
+    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
+
+
+def runs_club(user, club_name):
+    """Approved leader or coordinator of the named club."""
+    return ClubMembership.objects.filter(
+        user=user, club_id=club_name,
+        status=ApprovalStatus.APPROVED, role__in=CLUB_ADMIN_ROLES,
+    ).exists()
+
+
 class IsClubMemberOrReadOnly(permissions.BasePermission):
     """
-    Custom permission to only allow club members to create events
+    Only a club's leader or coordinator (or a campus admin) may create and
+    manage that club's events. Ordinary members can read them like anyone else.
     """
     def has_permission(self, request, view):
         # Read permissions are allowed to any authenticated request
         if request.method in permissions.SAFE_METHODS:
             return True
-            
-        # Write permissions are only allowed to admins or club members
-        if request.user.user_type in ['developer', 'maintainer']:
+
+        if is_campus_admin(request.user):
             return True
-            
-        # For create, check if user is providing a club they're a member of
-        if view.action == 'create' and 'club' in request.data:
-            try:
-                club_id = request.data['club']
-                return ClubMembership.objects.filter(user=request.user, club_id=club_id).exists()
-            except:
-                return False
-        
+
+        # For create, the club must be one the user actually runs
+        if view.action == 'create':
+            club_name = request.data.get('club')
+            return bool(club_name) and runs_club(request.user, club_name)
+
         return True  # Other actions checked with has_object_permission
     
     def has_object_permission(self, request, view, obj):
@@ -37,7 +48,7 @@ class IsClubMemberOrReadOnly(permissions.BasePermission):
             return True
 
         # Write permissions are only allowed to admins or club members
-        if request.user.user_type in ['developer', 'maintainer']:
+        if is_campus_admin(request.user):
             return True
 
         # This permission guards both EventViewSet (obj is an Event) and
@@ -48,8 +59,7 @@ class IsClubMemberOrReadOnly(permissions.BasePermission):
         if club is None:
             return False
 
-        # Check if user is a club member
-        return ClubMembership.objects.filter(user=request.user, club=club).exists()
+        return runs_club(request.user, club.pk)
 
 
 class EventViewSet(viewsets.ModelViewSet):

@@ -18,7 +18,6 @@ class Hostel(models.Model):
     hostel_name = models.CharField(max_length=100)
     location = models.CharField(max_length=255, default='')
     gender = models.CharField(max_length=10, choices=GENDER_CHOICES, default='boys')
-    warden = models.CharField(max_length=100, default='')
 
     def accepts(self, user):
         """

@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from api.models import (
+    ApprovalStatus,
     Club,
     ClubMembership,
     Course,
@@ -245,10 +246,17 @@ class Command(BaseCommand):
             courses.append(course)
 
         # Give every student a different slice so "My Courses" is per-user.
+        # The first four are approved enrolments; the fifth is left pending so
+        # there is always something in the admin approval queue.
+        now = timezone.now()
         for index, user in enumerate(users):
             for offset in range(4):
                 Enrollment.objects.get_or_create(
-                    user=user, course=courses[(index * 3 + offset) % len(courses)])
+                    user=user, course=courses[(index * 3 + offset) % len(courses)],
+                    defaults={'status': ApprovalStatus.APPROVED, 'decided_at': now})
+            Enrollment.objects.get_or_create(
+                user=user, course=courses[(index * 3 + 4) % len(courses)],
+                defaults={'status': ApprovalStatus.PENDING})
         return courses
 
     def _seed_hostels(self, users):
@@ -294,13 +302,20 @@ class Command(BaseCommand):
                 name=name, defaults={'type': club_type, 'description': description})
             clubs.append(club)
 
+        now = timezone.now()
+        approved = {'status': ApprovalStatus.APPROVED, 'decided_at': now}
         for index, club in enumerate(clubs):
             ClubMembership.objects.get_or_create(
-                user=users[index % len(users)], club=club, defaults={'role': 'leader'})
+                user=users[index % len(users)], club=club,
+                defaults={'role': 'leader', **approved})
             for offset in range(1, 4):
                 ClubMembership.objects.get_or_create(
                     user=users[(index + offset) % len(users)], club=club,
-                    defaults={'role': 'member'})
+                    defaults={'role': 'member', **approved})
+            # One outstanding join request per club, for the leader to decide on.
+            ClubMembership.objects.get_or_create(
+                user=users[(index + 5) % len(users)], club=club,
+                defaults={'role': 'member', 'status': ApprovalStatus.PENDING})
         return clubs
 
     def _seed_events(self, clubs, users):

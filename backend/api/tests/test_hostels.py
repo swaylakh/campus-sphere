@@ -293,7 +293,7 @@ class HostelCreationTests(APITestBase):
         """perform_create used to always create a hardcoded room "101"."""
         self.login(self.maintainer)
         response = self.client.post('/api/hostels/', {
-            'hostel_name': 'Empty Bhawan', 'location': 'West', 'warden': 'Dr. Y'}, format='json')
+            'hostel_name': 'Empty Bhawan', 'location': 'West'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['total_rooms'], 0)
 
@@ -301,7 +301,7 @@ class HostelCreationTests(APITestBase):
         self.login(self.maintainer)
         response = self.client.post('/api/hostels/', {
             'hostel_name': 'Stocked Bhawan', 'location': 'West',
-            'warden': 'Dr. Y', 'initial_rooms': 5}, format='json')
+            'initial_rooms': 5}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['rooms_count'], 5)
 

@@ -29,12 +29,23 @@ class UserDetailSerializer(serializers.ModelSerializer):
     """
     branch = serializers.ReadOnlyField()
     year = serializers.ReadOnlyField()
-    
+    # Names of the clubs this user runs. The UI uses it to decide whether to
+    # show the Approvals section, since club leaders approve join requests.
+    leads_clubs = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = ['id_no', 'name', 'email', 'gender', 'branch', 'year', 'user_type',
-                  'created_at', 'updated_at']
+                  'leads_clubs', 'created_at', 'updated_at']
         read_only_fields = ['id_no', 'user_type', 'created_at', 'updated_at']
+
+    def get_leads_clubs(self, obj):
+        from ..models import ClubMembership, ApprovalStatus, CLUB_ADMIN_ROLES
+        return list(
+            ClubMembership.objects.filter(
+                user=obj, status=ApprovalStatus.APPROVED, role__in=CLUB_ADMIN_ROLES
+            ).values_list('club__name', flat=True)
+        )
 
 
 class UserRegisterSerializer(serializers.ModelSerializer):

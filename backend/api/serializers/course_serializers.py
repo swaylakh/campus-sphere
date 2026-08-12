@@ -27,7 +27,8 @@ class CourseDetailSerializer(serializers.ModelSerializer):
         read_only_fields = ['department']
     
     def get_students_count(self, obj):
-        return obj.students.count()
+        # Pending applications are not enrolments.
+        return obj.approved_students.count()
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):
@@ -39,18 +40,22 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     course = CourseSerializer(read_only=True)
     course_id = serializers.CharField(write_only=True)
     
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    decided_by_name = serializers.ReadOnlyField(source='decided_by.name')
+
     class Meta:
         model = Enrollment
-        fields = ['id', 'user', 'user_id', 'course', 'course_id', 'enrollment_date']
-        read_only_fields = ['enrollment_date']
+        fields = ['id', 'user', 'user_id', 'course', 'course_id', 'enrollment_date',
+                  'status', 'status_display', 'decided_at', 'decided_by_name']
+        read_only_fields = ['enrollment_date', 'decided_at']
     
     def create(self, validated_data):
         user_id = validated_data.pop('user_id')
         course_id = validated_data.pop('course_id')
         
-        # Check if enrollment already exists
+        # Check if an application already exists
         if Enrollment.objects.filter(user_id=user_id, course_id=course_id).exists():
-            raise serializers.ValidationError("User is already enrolled in this course.")
+            raise serializers.ValidationError("User has already applied for this course.")
         
         enrollment = Enrollment.objects.create(
             user_id=user_id,
@@ -64,9 +69,14 @@ class CourseWithStudentsSerializer(serializers.ModelSerializer):
     """
     Course serializer that includes enrolled students
     """
-    students = UserSerializer(many=True, read_only=True)
-    
+    students = serializers.SerializerMethodField()
+
     class Meta:
         model = Course
-        fields = ['course_id', 'course_name', 'department', 'students']
+        fields = ['course_id', 'course_name', 'department', 'instructor',
+                  'course_type', 'cross_listed_as', 'students']
         read_only_fields = ['department']
+
+    def get_students(self, obj):
+        # Only approved applicants are actually on the course.
+        return UserSerializer(obj.approved_students, many=True).data

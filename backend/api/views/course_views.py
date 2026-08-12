@@ -1,7 +1,12 @@
+from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from ..models import Course, Enrollment, User
+from ..models import Course, Enrollment, User, ApprovalStatus
+
+
+def is_campus_admin(user):
+    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
 from ..serializers.course_serializers import (
     CourseSerializer, CourseDetailSerializer, EnrollmentSerializer, CourseWithStudentsSerializer
 )
@@ -57,42 +62,63 @@ class CourseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def enroll(self, request, pk=None):
         """
-        Enrolls the current user in a course
+        Applies the current user to a course.
+
+        This creates a PENDING request, not an enrolment -- only a maintainer or
+        developer can approve it. A previously rejected application may be
+        resubmitted.
         """
         course = self.get_object()
-        
-        # Check if already enrolled
-        if Enrollment.objects.filter(user=request.user, course=course).exists():
-            return Response(
-                {"detail": "You are already enrolled in this course."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Create enrollment
+
+        existing = Enrollment.objects.filter(user=request.user, course=course).first()
+        if existing:
+            if existing.status == ApprovalStatus.REJECTED:
+                existing.status = ApprovalStatus.PENDING
+                existing.decided_at = None
+                existing.decided_by = None
+                existing.save(update_fields=['status', 'decided_at', 'decided_by'])
+                return Response(EnrollmentSerializer(existing).data,
+                                status=status.HTTP_201_CREATED)
+            message = ("You are already enrolled in this course."
+                       if existing.is_approved
+                       else "You have already applied for this course.")
+            return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+
         enrollment = Enrollment.objects.create(user=request.user, course=course)
         serializer = EnrollmentSerializer(enrollment)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
-    
+
     @action(detail=True, methods=['post'])
     def unenroll(self, request, pk=None):
         """
-        Unenrolls the current user from a course
+        Withdraws the current user's application, or drops the course if it was
+        already approved.
         """
         course = self.get_object()
-        
-        # Check if enrolled
+
         try:
             enrollment = Enrollment.objects.get(user=request.user, course=course)
         except Enrollment.DoesNotExist:
             return Response(
-                {"detail": "You are not enrolled in this course."},
+                {"detail": "You have not applied for this course."},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
-        # Delete enrollment
+
         enrollment.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-    
+
+    @action(detail=True, methods=['get'], url_path='requests')
+    def requests(self, request, pk=None):
+        """Pending applications for this course (admin only)."""
+        if not is_campus_admin(request.user):
+            return Response({"detail": "You do not have permission to perform this action."},
+                            status=status.HTTP_403_FORBIDDEN)
+        course = self.get_object()
+        pending = Enrollment.objects.select_related('user').filter(
+            course=course, status=ApprovalStatus.PENDING)
+        return Response(EnrollmentSerializer(pending, many=True).data)
+
+
     @action(detail=True, methods=['post'])
     def bulk_enroll(self, request, pk=None):
         """
@@ -120,9 +146,16 @@ class CourseViewSet(viewsets.ModelViewSet):
                 # Check if user exists
                 user = User.objects.get(id_no=user_id)
                 
-                # Check if enrollment already exists
-                if not Enrollment.objects.filter(user=user, course=course).exists():
-                    enrollment = Enrollment.objects.create(user=user, course=course)
+                # Admin bulk enrolment is itself the approval, so these go
+                # straight to approved rather than sitting in the queue.
+                enrollment, created = Enrollment.objects.get_or_create(
+                    user=user, course=course,
+                    defaults={'status': ApprovalStatus.APPROVED,
+                              'decided_at': timezone.now(),
+                              'decided_by': request.user})
+                if created or not enrollment.is_approved:
+                    if not created:
+                        enrollment.approve(by=request.user)
                     results['success'].append({
                         'user_id': user_id,
                         'name': user.name
@@ -210,13 +243,49 @@ class EnrollmentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         This view should return a list of all enrollments for the currently authenticated user
-        or all enrollments for admins
+        or all enrollments for admins. `?status=` narrows by approval state.
         """
         user = self.request.user
-        if user.user_type in ['developer', 'maintainer']:
-            return Enrollment.objects.all()
-        return Enrollment.objects.filter(user=user)
-    
+        queryset = Enrollment.objects.select_related('user', 'course')
+        if not is_campus_admin(user):
+            queryset = queryset.filter(user=user)
+
+        requested_status = self.request.query_params.get('status')
+        if requested_status:
+            queryset = queryset.filter(status=requested_status)
+        return queryset
+
+    @action(detail=False, methods=['get'])
+    def pending(self, request):
+        """Every course application awaiting a decision (admin only)."""
+        if not is_campus_admin(request.user):
+            return Response({"detail": "You do not have permission to perform this action."},
+                            status=status.HTTP_403_FORBIDDEN)
+        queryset = Enrollment.objects.select_related('user', 'course').filter(
+            status=ApprovalStatus.PENDING)
+        return Response(self.get_serializer(queryset, many=True).data)
+
+    def _decide(self, request, decision):
+        """Shared approve/reject handler. Course approval is admin-only."""
+        if not is_campus_admin(request.user):
+            return Response({"detail": "Only a maintainer or developer can decide course applications."},
+                            status=status.HTTP_403_FORBIDDEN)
+        enrollment = self.get_object()
+        if enrollment.status == decision:
+            return Response({"detail": f"This application is already {decision}."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        enrollment.decide(decision, by=request.user)
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        return self._decide(request, ApprovalStatus.APPROVED)
+
+    @action(detail=True, methods=['post'])
+    def reject(self, request, pk=None):
+        return self._decide(request, ApprovalStatus.REJECTED)
+
+
     def create(self, request, *args, **kwargs):
         """
         Create enrollment(s) - allows admin to enroll others

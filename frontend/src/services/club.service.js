@@ -50,9 +50,33 @@ const clubService = {
     return api.post(`/clubs/${clubName}/members/`, { user_id: userId });
   },
 
-  // Get user's club memberships
+  // Get user's club memberships (includes pending applications)
   getUserClubs: async () => {
     return api.get('/club-memberships/my_clubs/');
+  },
+
+  // Join requests for a club, for its leader to decide on
+  getClubRequests: async (name) => {
+    return api.get(`/clubs/${name}/requests/`);
+  },
+
+  // Every pending request across the clubs the current user runs
+  getPendingRequests: async () => {
+    return api.get('/club-memberships/pending/');
+  },
+
+  approveMembership: async (id) => {
+    return api.post(`/club-memberships/${id}/approve/`);
+  },
+
+  rejectMembership: async (id) => {
+    return api.post(`/club-memberships/${id}/reject/`);
+  },
+
+  // Hand leadership to another approved member; the outgoing leader stays on
+  // as an ordinary member.
+  transferLeadership: async (name, userId) => {
+    return api.post(`/clubs/${name}/transfer_leadership/`, { user_id: userId });
   }
 };
 

@@ -18,9 +18,11 @@ import {
   Apartment as ApartmentIcon,
   Groups as GroupsIcon,
   Event as EventIcon,
+  FactCheck as FactCheckIcon,
 } from '@mui/icons-material';
+import { useAuth } from '../../context/AuthContext';
 
-const navItems = [
+const baseNavItems = [
   { path: '/', label: 'Home', icon: <HomeIcon /> },
   { path: '/courses', label: 'Courses', icon: <SchoolIcon /> },
   { path: '/hostels', label: 'Hostels', icon: <ApartmentIcon /> },
@@ -28,11 +30,23 @@ const navItems = [
   { path: '/events', label: 'Events', icon: <EventIcon /> },
 ];
 
+const APPROVALS_ITEM = {
+  path: '/approvals', label: 'Approvals', icon: <FactCheckIcon />,
+};
+
 const Navbar = () => {
   const location = useLocation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  
+  const { user, isAdmin } = useAuth();
+
+  // Approvals is only useful to campus admins and to club leaders, so it is
+  // hidden from students who run nothing.
+  const leadsAClub = Boolean(user?.leads_clubs?.length);
+  const navItems = (isAdmin() || leadsAClub)
+    ? [...baseNavItems, APPROVALS_ITEM]
+    : baseNavItems;
+
   // Determine active tab
   const activeTab = navItems.findIndex(item => {
     if (item.path === '/') {

@@ -35,7 +35,8 @@ import courseService from '../services/course.service';
 const Courses = () => {
   const { isAdmin } = useAuth();
   const [courses, setCourses] = useState([]);
-  const [enrolledCourses, setEnrolledCourses] = useState([]);
+  // course_id -> 'approved' | 'pending' | 'rejected'
+  const [enrollmentStatus, setEnrollmentStatus] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -56,10 +57,13 @@ const Courses = () => {
         ]);
         
         setCourses(allCoursesResponse.data);
-        
-        // Extract IDs of enrolled courses
-        const enrolledCourseIds = enrollmentsResponse.data.map(enrollment => enrollment.course.course_id);
-        setEnrolledCourses(enrolledCourseIds);
+
+        // Applications carry a status now: only 'approved' means enrolled.
+        const statuses = {};
+        (enrollmentsResponse.data || []).forEach(enrollment => {
+          if (enrollment.course) statuses[enrollment.course.course_id] = enrollment.status;
+        });
+        setEnrollmentStatus(statuses);
       } catch (err) {
         console.error('Error fetching courses:', err);
         setError('Failed to load courses. Please try again later.');
@@ -71,12 +75,12 @@ const Courses = () => {
     fetchData();
   }, []);
   
-  // Handle course enrollment
+  // Applying creates a pending request; a maintainer or developer approves it.
   const handleEnroll = async (courseId) => {
     try {
       await courseService.enrollInCourse(courseId);
-      setEnrolledCourses([...enrolledCourses, courseId]);
-      setSuccess(`Successfully enrolled in the course.`);
+      setEnrollmentStatus({ ...enrollmentStatus, [courseId]: 'pending' });
+      setSuccess('Application submitted. A campus admin will review it.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -97,8 +101,10 @@ const Courses = () => {
   const handleUnenroll = async (courseId) => {
     try {
       await courseService.unenrollFromCourse(courseId);
-      setEnrolledCourses(enrolledCourses.filter(id => id !== courseId));
-      setSuccess(`Successfully unenrolled from the course.`);
+      const next = { ...enrollmentStatus };
+      delete next[courseId];
+      setEnrollmentStatus(next);
+      setSuccess('Withdrawn from the course.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -156,10 +162,9 @@ const Courses = () => {
       .some(field => (field || '').toLowerCase().includes(term));
   });
   
-  // Check if user is enrolled in a course
-  const isEnrolled = (courseId) => {
-    return enrolledCourses.includes(courseId);
-  };
+  const statusOf = (courseId) => enrollmentStatus[courseId];
+  const isEnrolled = (courseId) => statusOf(courseId) === 'approved';
+  const isPending = (courseId) => statusOf(courseId) === 'pending';
   
   if (loading) {
     return (
@@ -276,12 +281,13 @@ const Courses = () => {
                   </Box>
 
                   {isEnrolled(course.course_id) && (
-                    <Chip
-                      label="Enrolled"
-                      color="success"
-                      size="small"
-                      sx={{ mt: 1 }}
-                    />
+                    <Chip label="Enrolled" color="success" size="small" sx={{ mt: 1 }} />
+                  )}
+                  {isPending(course.course_id) && (
+                    <Chip label="Application pending" color="warning" size="small" sx={{ mt: 1 }} />
+                  )}
+                  {statusOf(course.course_id) === 'rejected' && (
+                    <Chip label="Application rejected" color="error" size="small" sx={{ mt: 1 }} />
                   )}
                 </CardContent>
                 
@@ -302,7 +308,17 @@ const Courses = () => {
                       onClick={() => handleUnenroll(course.course_id)}
                       sx={{ ml: 'auto' }}
                     >
-                      Unenroll
+                      Drop
+                    </Button>
+                  ) : isPending(course.course_id) ? (
+                    <Button
+                      size="small"
+                      color="warning"
+                      startIcon={<RemoveCircleIcon />}
+                      onClick={() => handleUnenroll(course.course_id)}
+                      sx={{ ml: 'auto' }}
+                    >
+                      Withdraw
                     </Button>
                   ) : (
                     <Button
@@ -312,7 +328,7 @@ const Courses = () => {
                       onClick={() => handleEnroll(course.course_id)}
                       sx={{ ml: 'auto' }}
                     >
-                      Enroll
+                      Apply
                     </Button>
                   )}
                 </CardActions>

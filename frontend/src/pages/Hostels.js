@@ -49,7 +49,6 @@ const Hostels = () => {
     hostel_name: '',
     location: '',
     initial_rooms: 10,
-    warden: '',
   });
   
   // Fetch hostels data. my_hostel returns 404 when the user has no room, which
@@ -131,7 +130,7 @@ const Hostels = () => {
       
       setSuccess('Hostel created successfully!');
       setOpenAddDialog(false);
-      setNewHostel({ hostel_name: '', location: '', initial_rooms: 10, warden: '' });
+      setNewHostel({ hostel_name: '', location: '', initial_rooms: 10 });
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -156,7 +155,7 @@ const Hostels = () => {
   // Filter hostels based on search term
   const filteredHostels = hostels.filter(hostel => {
     const term = searchTerm.toLowerCase();
-    return [hostel.hostel_name, hostel.location, hostel.warden]
+    return [hostel.hostel_name, hostel.location]
       .some(field => (field || '').toLowerCase().includes(term));
   });
 
@@ -269,9 +268,6 @@ const Hostels = () => {
                     />
                   </Box>
                   
-                  <Typography variant="body2" mt={1}>
-                    Warden: {hostel.warden}
-                  </Typography>
                   
                   {isAssigned(hostel.id) && (
                     <Chip
@@ -361,16 +357,6 @@ const Hostels = () => {
             value={newHostel.initial_rooms}
             onChange={(e) => setNewHostel({ ...newHostel, initial_rooms: parseInt(e.target.value, 10) || 0 })}
             sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            id="warden"
-            label="Warden Name"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={newHostel.warden}
-            onChange={(e) => setNewHostel({ ...newHostel, warden: e.target.value })}
           />
         </DialogContent>
         <DialogActions>

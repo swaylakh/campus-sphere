@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from api.models import (
+    ApprovalStatus,
     Club,
     ClubMembership,
     Course,
@@ -61,7 +62,11 @@ class APITestBase(APITestCase):
 
         cls.club = Club.objects.create(
             name='Coding Club', type='Technical', description='Hackathons and open source.')
-        ClubMembership.objects.create(user=cls.student, club=cls.club, role='leader')
+        # Approved, so the student actually leads the club: leaders approve
+        # join requests and own their club's events.
+        ClubMembership.objects.create(
+            user=cls.student, club=cls.club, role='leader',
+            status=ApprovalStatus.APPROVED, decided_at=timezone.now())
 
         cls.future_event = Event.objects.create(
             club=cls.club, name='Hackathon', location='Lab 302',
@@ -87,9 +92,17 @@ class APITestBase(APITestCase):
     def logout(self):
         self.client.credentials()
 
-    # Convenience builders used by a few tests
-    def enrol(self, user, course):
-        return Enrollment.objects.create(user=user, course=course)
+    # Convenience builders used by a few tests. These create *approved* records
+    # by default -- pass status=ApprovalStatus.PENDING for an application.
+    def enrol(self, user, course, status=ApprovalStatus.APPROVED):
+        return Enrollment.objects.create(
+            user=user, course=course, status=status,
+            decided_at=timezone.now() if status != ApprovalStatus.PENDING else None)
+
+    def add_member(self, user, club, role='member', status=ApprovalStatus.APPROVED):
+        return ClubMembership.objects.create(
+            user=user, club=club, role=role, status=status,
+            decided_at=timezone.now() if status != ApprovalStatus.PENDING else None)
 
     def house(self, user, room, from_date=None):
         return Occupancy.objects.create(
