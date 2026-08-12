@@ -58,18 +58,17 @@ const hostelService = {
     return api.delete(`/hostels/${id}/`);
   },
   
-  // Assign a user to a room in a hostel. Omit roomId to let the server pick
-  // the lowest-numbered room with space; omit userId to assign yourself.
-  assignHostel: async (id, roomId = null, userId = null) => {
-    const payload = {};
+  // Allocate a room to a student (admin only). Omit roomId to let the server
+  // pick the lowest-numbered room with space.
+  assignHostel: async (id, userId, roomId = null) => {
+    const payload = { user_id: userId };
     if (roomId) payload.room_id = roomId;
-    if (userId) payload.user_id = userId;
     return api.post(`/hostels/${id}/assign/`, payload);
   },
 
-  // End a user's assignment to a hostel. Non-admins may only unassign themselves.
-  unassignHostel: async (id, userId = null) => {
-    return api.post(`/hostels/${id}/unassign/`, userId ? { user_id: userId } : {});
+  // End a student's allocation (admin only).
+  unassignHostel: async (id, userId) => {
+    return api.post(`/hostels/${id}/unassign/`, { user_id: userId });
   },
 
 

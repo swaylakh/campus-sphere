@@ -87,33 +87,64 @@ class MyHostelTests(APITestBase):
         self.assertEqual(self.client.get('/api/hostels/my_hostel/').status_code, 404)
 
 
-class SelfServiceAssignmentTests(APITestBase):
-    """POST /hostels/{id}/assign|unassign/ did not exist; the UI called them anyway."""
+class AdminAllocationTests(APITestBase):
+    """
+    Rooms are allocated by the campus administration. Students see where they
+    live but never assign, move or remove themselves.
+    """
 
-    def test_assign_creates_an_occupancy(self):
+    def test_a_student_cannot_allocate_themselves_a_room(self):
         self.login(self.student)
         response = self.client.post(
-            f'/api/hostels/{self.hostel.id}/assign/', {'room_id': self.room_a.id}, format='json')
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.room_a.id}, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertIsNone(Occupancy.active_for(self.student))
+
+    def test_a_student_cannot_remove_themselves(self):
+        self.house(self.student, self.room_a)
+        self.login(self.student)
+
+        response = self.client.post(
+            f'/api/hostels/{self.hostel.id}/unassign/',
+            {'user_id': self.student.id_no}, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertIsNotNone(Occupancy.active_for(self.student))
+
+    def test_admin_allocates_a_room(self):
+        self.login(self.maintainer)
+        response = self.client.post(
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.room_a.id}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(
             Occupancy.objects.filter(occupant=self.student, to_date__isnull=True).count(), 1)
 
+    def test_assign_requires_a_user(self):
+        self.login(self.maintainer)
+        self.assertEqual(self.client.post(
+            f'/api/hostels/{self.hostel.id}/assign/', {}, format='json').status_code, 400)
+
     def test_assign_without_a_room_picks_one_with_space(self):
-        self.login(self.student)
-        response = self.client.post(f'/api/hostels/{self.hostel.id}/assign/', {}, format='json')
+        self.login(self.maintainer)
+        response = self.client.post(
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'user_id': self.student.id_no}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(Occupancy.active_for(self.student).room.hostel_id, self.hostel.id)
 
     def test_reassignment_closes_the_previous_occupancy(self):
         """The core regression. Two rows in history, exactly one active."""
-        self.login(self.student)
+        self.login(self.maintainer)
 
         first = self.client.post(
-            f'/api/hostels/{self.hostel.id}/assign/', {'room_id': self.room_a.id}, format='json')
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.room_a.id}, format='json')
         self.assertEqual(first.status_code, 201)
 
         second = self.client.post(
-            f'/api/hostels/{self.hostel.id}/assign/', {'room_id': self.room_b.id}, format='json')
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.room_b.id}, format='json')
         self.assertEqual(second.status_code, 201, second.data)
 
         occupancies = Occupancy.objects.filter(occupant=self.student)
@@ -121,81 +152,75 @@ class SelfServiceAssignmentTests(APITestBase):
         self.assertEqual(occupancies.filter(to_date__isnull=True).count(), 1)
         self.assertEqual(Occupancy.active_for(self.student).room_id, self.room_b.id)
 
-    def test_can_move_between_hostels(self):
-        self.login(self.student)
+    def test_admin_can_move_a_student_between_hostels(self):
+        self.login(self.maintainer)
         self.client.post(f'/api/hostels/{self.hostel.id}/assign/',
-                         {'room_id': self.room_a.id}, format='json')
-        response = self.client.post(f'/api/hostels/{self.other_hostel.id}/assign/',
-                                    {'room_id': self.other_room.id}, format='json')
+                         {'user_id': self.student.id_no, 'room_id': self.room_a.id},
+                         format='json')
+        response = self.client.post(
+            f'/api/hostels/{self.other_hostel.id}/assign/',
+            {'user_id': self.student.id_no, 'room_id': self.other_room.id}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(Occupancy.active_for(self.student).room.hostel_id, self.other_hostel.id)
 
-    def test_unassign_ends_the_occupancy(self):
+    def test_admin_ends_an_allocation(self):
         self.house(self.student, self.room_a)
-        self.login(self.student)
+        self.login(self.maintainer)
 
-        response = self.client.post(f'/api/hostels/{self.hostel.id}/unassign/', {}, format='json')
+        response = self.client.post(
+            f'/api/hostels/{self.hostel.id}/unassign/',
+            {'user_id': self.student.id_no}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIsNone(Occupancy.active_for(self.student))
-        self.assertEqual(self.client.get('/api/hostels/my_hostel/').status_code, 404)
 
-    def test_unassign_when_not_assigned_is_a_400(self):
-        self.login(self.student)
+    def test_unassign_when_not_allocated_is_a_400(self):
+        self.login(self.maintainer)
         self.assertEqual(self.client.post(
-            f'/api/hostels/{self.hostel.id}/unassign/', {}, format='json').status_code, 400)
+            f'/api/hostels/{self.hostel.id}/unassign/',
+            {'user_id': self.student.id_no}, format='json').status_code, 400)
 
     def test_unassign_from_the_wrong_hostel_is_a_400(self):
         self.house(self.student, self.room_a)
-        self.login(self.student)
-        self.assertEqual(self.client.post(
-            f'/api/hostels/{self.other_hostel.id}/unassign/', {}, format='json').status_code, 400)
-
-    def test_student_cannot_assign_another_student(self):
-        self.login(self.student)
-        response = self.client.post(f'/api/hostels/{self.hostel.id}/assign/', {
-            'user_id': self.other_student.id_no, 'room_id': self.room_a.id}, format='json')
-        self.assertEqual(response.status_code, 403)
-        self.assertIsNone(Occupancy.active_for(self.other_student))
-
-    def test_admin_can_assign_another_student(self):
         self.login(self.maintainer)
-        response = self.client.post(f'/api/hostels/{self.hostel.id}/assign/', {
-            'user_id': self.other_student.id_no, 'room_id': self.room_a.id}, format='json')
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertIsNotNone(Occupancy.active_for(self.other_student))
+        self.assertEqual(self.client.post(
+            f'/api/hostels/{self.other_hostel.id}/unassign/',
+            {'user_id': self.student.id_no}, format='json').status_code, 400)
 
     def test_assign_to_a_room_in_another_hostel_is_a_404(self):
-        self.login(self.student)
+        self.login(self.maintainer)
         self.assertEqual(self.client.post(
             f'/api/hostels/{self.hostel.id}/assign/',
-            {'room_id': self.other_room.id}, format='json').status_code, 404)
+            {'user_id': self.student.id_no, 'room_id': self.other_room.id},
+            format='json').status_code, 404)
+
+    def test_a_student_still_sees_their_own_allocation(self):
+        self.house(self.student, self.room_b)
+        self.login(self.student)
+
+        response = self.client.get('/api/hostels/my_hostel/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['room_number'], '102')
 
 
 class GenderRuleTests(APITestBase):
     """Hostels at BITS Goa are single-gender: CH3-CH7 house women, the rest men."""
 
-    def test_student_cannot_assign_to_a_hostel_of_the_other_gender(self):
-        self.login(self.student)  # male
-        response = self.client.post(
-            f'/api/hostels/{self.girls_hostel.id}/assign/',
-            {'room_id': self.girls_room.id}, format='json')
+    def _allocate(self, user, hostel, room):
+        return self.client.post(
+            f'/api/hostels/{hostel.id}/assign/',
+            {'user_id': user.id_no, 'room_id': room.id}, format='json')
+
+    def test_a_student_cannot_be_placed_in_a_hostel_of_the_other_gender(self):
+        self.login(self.maintainer)
+        response = self._allocate(self.student, self.girls_hostel, self.girls_room)
         self.assertEqual(response.status_code, 400)
         self.assertIn("girls' hostel", str(response.data).lower())
         self.assertIsNone(Occupancy.active_for(self.student))
 
-    def test_student_can_assign_to_a_matching_hostel(self):
-        self.login(self.female_student)
-        response = self.client.post(
-            f'/api/hostels/{self.girls_hostel.id}/assign/',
-            {'room_id': self.girls_room.id}, format='json')
-        self.assertEqual(response.status_code, 201, response.data)
-
-    def test_admin_cannot_override_the_gender_rule(self):
+    def test_a_student_can_be_placed_in_a_matching_hostel(self):
         self.login(self.maintainer)
-        response = self.client.post(
-            f'/api/hostels/{self.girls_hostel.id}/assign/',
-            {'user_id': self.student.id_no, 'room_id': self.girls_room.id}, format='json')
-        self.assertEqual(response.status_code, 400)
+        response = self._allocate(self.female_student, self.girls_hostel, self.girls_room)
+        self.assertEqual(response.status_code, 201, response.data)
 
     def test_bulk_assign_reports_ineligible_students_instead_of_housing_them(self):
         self.login(self.maintainer)
@@ -212,10 +237,8 @@ class GenderRuleTests(APITestBase):
 
     def test_users_without_a_recorded_gender_are_not_locked_out(self):
         """The field is optional, so accounts predating it must still work."""
-        self.login(self.genderless_student)
-        response = self.client.post(
-            f'/api/hostels/{self.girls_hostel.id}/assign/',
-            {'room_id': self.girls_room.id}, format='json')
+        self.login(self.maintainer)
+        response = self._allocate(self.genderless_student, self.girls_hostel, self.girls_room)
         self.assertEqual(response.status_code, 201, response.data)
 
     def test_serializer_rejects_a_mismatched_occupancy(self):

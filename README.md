@@ -12,10 +12,11 @@ for staff.
 - **Courses**: Browse and search the semester's courses with their
   instructor-in-charge, enrol and unenrol, view course details and enrolled
   students; admins can create, edit and bulk enrol/unenrol
-- **Hostels**: All 22 campus hostels (DH1-6, AH1-9, CH1-7). See your own room
-  assignment, assign yourself to a room or move to another; admins can create
-  hostels, add rooms in bulk and assign students. Hostels are single-gender --
-  CH3 through CH7 house women -- and assignment is enforced accordingly
+- **Hostels**: All 22 campus hostels (DH1-6, AH1-9, CH1-7). Students see the
+  room they have been allocated; allocation itself is done by the
+  administration, which can create hostels, add rooms in bulk and assign or
+  remove students. Hostels are single-gender -- CH3 through CH7 house women --
+  and allocation is enforced accordingly
 - **Clubs**: Browse and search clubs, join and leave, view members and their
   roles; club leaders can edit their club and add members, admins can create and
   delete clubs
@@ -182,7 +183,8 @@ Re-run with `--flush` to reset: `python manage.py seed_demo --flush`.
 - `GET /api/hostels/`, `GET /api/hostels/<id>/`
 - `GET /api/hostels/my_hostel/` — current assignment (404 if unassigned)
 - `GET /api/hostels/<id>/rooms/` · `GET /api/hostels/<id>/residents/`
-- `POST /api/hostels/<id>/assign/` · `POST /api/hostels/<id>/unassign/`
+- `POST /api/hostels/<id>/assign/` · `POST /api/hostels/<id>/unassign/` — both
+  take `user_id` and are *(admin only)*: students do not allocate their own rooms
 - `POST /api/hostels/<id>/bulk_assign/` · `create_rooms/` *(admin only)*
 - `GET /api/rooms/`, `GET /api/rooms/<id>/occupants/`, `GET /api/occupancies/`
 

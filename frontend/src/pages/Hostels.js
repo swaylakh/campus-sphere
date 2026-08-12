@@ -26,18 +26,12 @@ import {
   Search as SearchIcon,
   Home as HomeIcon,
   Add as AddIcon,
-  AddCircle as AddCircleIcon,
-  RemoveCircle as RemoveCircleIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import hostelService from '../services/hostel.service';
 
-// A student may only be housed in a hostel matching their gender. The server
-// enforces this too; the UI just avoids offering impossible actions.
-const GENDER_FOR_USER = { male: 'boys', female: 'girls' };
-
 const Hostels = () => {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [hostels, setHostels] = useState([]);
   const [assignedHostel, setAssignedHostel] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,40 +80,6 @@ const Hostels = () => {
     fetchData();
   }, []);
 
-  const flashSuccess = (message) => {
-    setSuccess(message);
-    setTimeout(() => setSuccess(null), 3000);
-  };
-
-  const flashError = (message) => {
-    setError(message);
-    setTimeout(() => setError(null), 4000);
-  };
-
-  // Handle hostel assignment
-  const handleAssign = async (hostelId) => {
-    try {
-      await hostelService.assignHostel(hostelId);
-      await loadMyHostel();
-      flashSuccess('Successfully assigned to hostel.');
-    } catch (err) {
-      console.error('Hostel assignment failed:', err);
-      flashError(err.response?.data?.detail || 'Failed to assign hostel. Please try again.');
-    }
-  };
-
-  // Handle hostel unassignment
-  const handleUnassign = async (hostelId) => {
-    try {
-      await hostelService.unassignHostel(hostelId);
-      await loadMyHostel();
-      flashSuccess('Successfully unassigned from hostel.');
-    } catch (err) {
-      console.error('Hostel unassignment failed:', err);
-      flashError(err.response?.data?.detail || 'Failed to unassign hostel. Please try again.');
-    }
-  };
-  
   // Handle hostel creation (admin only)
   const handleCreateHostel = async () => {
     try {
@@ -159,14 +119,9 @@ const Hostels = () => {
       .some(field => (field || '').toLowerCase().includes(term));
   });
 
-  // Check if user is assigned to a hostel
+  // Rooms are allocated by the campus administration, so this page only reports
+  // where a student already lives -- it never offers to move them.
   const isAssigned = (hostelId) => assignedHostel === hostelId;
-
-  // Staff administer hostels; they are never residents. Students may only be
-  // housed in a hostel matching their gender.
-  const requiredGender = GENDER_FOR_USER[user?.gender];
-  const isEligible = (hostel) =>
-    !isAdmin() && (!requiredGender || hostel.gender === requiredGender);
   
   if (loading) {
     return (
@@ -183,7 +138,7 @@ const Hostels = () => {
           Hostels
         </Typography>
         <Typography variant="body1" color="text.secondary">
-          Browse and manage your hostel assignments
+          Campus hostels. Rooms are allocated by the administration.
         </Typography>
       </Box>
       
@@ -289,27 +244,6 @@ const Hostels = () => {
                     View Details
                   </Button>
                   
-                  {isAssigned(hostel.id) ? (
-                    <Button
-                      size="small"
-                      color="error"
-                      startIcon={<RemoveCircleIcon />}
-                      onClick={() => handleUnassign(hostel.id)}
-                      sx={{ ml: 'auto' }}
-                    >
-                      Leave Hostel
-                    </Button>
-                  ) : isEligible(hostel) ? (
-                    <Button
-                      size="small"
-                      color="primary"
-                      startIcon={<AddCircleIcon />}
-                      onClick={() => handleAssign(hostel.id)}
-                      sx={{ ml: 'auto' }}
-                    >
-                      {assignedHostel ? 'Move Here' : 'Assign Me'}
-                    </Button>
-                  ) : null}
                 </CardActions>
               </Card>
             </Grid>

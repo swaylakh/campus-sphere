@@ -168,49 +168,19 @@ const HostelDetail = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBulkAssignDialog]);
   
-  // Handle hostel assignment
-  const handleAssign = async () => {
+  // Admin action: end a student's allocation. Students cannot move themselves
+  // in or out, so this is the only way off the resident list.
+  const handleRemoveResident = async (resident) => {
     try {
-      await hostelService.assignHostel(hostelId);
+      await hostelService.unassignHostel(hostelId, resident.id_no);
       await Promise.all([refreshAssignment(), refreshResidents()]);
 
-      setSuccess('Successfully assigned to the hostel.');
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
-    } catch (err) {
-      console.error('Assignment failed:', err);
-      setError(err.response?.data?.detail || 'Failed to assign to the hostel. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
-    }
-  };
-  
-  // Handle hostel unassignment
-  const handleUnassign = async () => {
-    try {
-      await hostelService.unassignHostel(hostelId);
-      await Promise.all([refreshAssignment(), refreshResidents()]);
-
-      setSuccess('Successfully unassigned from the hostel.');
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      setSuccess(`${resident.name} is no longer allocated a room here.`);
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
       console.error('Unassignment failed:', err);
-      setError(err.response?.data?.detail || 'Failed to unassign from the hostel. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      setError(err.response?.data?.detail || 'Failed to remove the resident. Please try again.');
+      setTimeout(() => setError(null), 4000);
     }
   };
   
@@ -490,27 +460,8 @@ const HostelDetail = () => {
                 Residents ({residents.length})
               </Typography>
               
-              {isAssigned ? (
-                <Button
-                  variant="outlined"
-                  color="error"
-                  size="small"
-                  startIcon={<RemoveCircleIcon />}
-                  onClick={handleUnassign}
-                >
-                  Leave Hostel
-                </Button>
-              ) : (
-                <Button
-                  variant="contained"
-                  color="primary"
-                  size="small"
-                  startIcon={<AddCircleIcon />}
-                  onClick={handleAssign}
-                >
-                  Assign Me
-                </Button>
-              )}
+              {/* Rooms are allocated by the administration -- students have no
+                  self-service action here. Admins use "Assign Students". */}
             </Box>
             
             {residents.length === 0 ? (
@@ -521,7 +472,23 @@ const HostelDetail = () => {
               <List>
                 {residents.map((resident) => (
                   <React.Fragment key={resident.id_no}>
-                    <ListItem alignItems="flex-start">
+                    <ListItem
+                      alignItems="flex-start"
+                      secondaryAction={
+                        isAdmin() ? (
+                          <Button
+                            size="small"
+                            color="error"
+                            startIcon={<RemoveCircleIcon />}
+                            onClick={() => handleRemoveResident(resident)}
+                          >
+                            Remove
+                          </Button>
+                        ) : (
+                          <Chip label={`Room ${resident.room_number}`} size="small" />
+                        )
+                      }
+                    >
                       <ListItemAvatar>
                         <Avatar>
                           {resident.name ? resident.name.charAt(0).toUpperCase() : 'U'}

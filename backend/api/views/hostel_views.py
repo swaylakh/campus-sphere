@@ -13,6 +13,14 @@ from ..serializers.hostel_serializers import (
 ROOM_CAPACITY = 2
 
 
+def is_hostel_admin(user):
+    """
+    Rooms are allocated by the campus administration. Students see their own
+    allocation but never choose or change it.
+    """
+    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
+
+
 class IsAdminOrReadOnly(permissions.BasePermission):
     """
     Custom permission to only allow admins to create/edit hostels and rooms
@@ -33,14 +41,13 @@ class HostelViewSet(viewsets.ModelViewSet):
     queryset = Hostel.objects.all()
     permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
 
-    # Self-service actions are POSTs that any authenticated student must be able
-    # to make; IsAdminOrReadOnly would reject them at the view level before the
-    # action's own ownership check ever runs. bulk_assign and create_rooms stay
-    # admin-only and do their own inline check.
-    SELF_SERVICE_ACTIONS = ('assign', 'unassign', 'bulk_assign', 'create_rooms')
+    # These are POSTs, so the class-level IsAdminOrReadOnly would reject them
+    # before each action's own inline admin check could run and return a
+    # meaningful message. The actions themselves are the authoritative gate.
+    ADMIN_ACTIONS = ('assign', 'unassign', 'bulk_assign', 'create_rooms')
 
     def get_permissions(self):
-        if self.action in self.SELF_SERVICE_ACTIONS:
+        if self.action in self.ADMIN_ACTIONS:
             return [permissions.IsAuthenticated()]
         return super().get_permissions()
 
@@ -74,21 +81,23 @@ class HostelViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def assign(self, request, pk=None):
         """
-        Assign a user to a room in this hostel.
+        Allocate a room in this hostel to a student.
 
-        Regular users may only assign themselves, and must name a room. Admins
-        may assign anyone via `user_id`. Reassignment is allowed: the previous
+        Rooms are allocated by the campus administration, not chosen by
+        students, so this is admin-only. Reassignment is allowed: the previous
         occupancy is closed rather than rejected.
         """
-        hostel = self.get_object()
-        is_admin = request.user.user_type in ['developer', 'maintainer']
-        target_id = request.data.get('user_id') or request.user.id_no
-
-        if str(target_id) != str(request.user.id_no) and not is_admin:
+        if not is_hostel_admin(request.user):
             return Response(
-                {"detail": "You may only assign yourself to a hostel."},
+                {"detail": "Hostel rooms are allocated by the campus administration."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        hostel = self.get_object()
+        target_id = request.data.get('user_id')
+        if not target_id:
+            return Response({"detail": "user_id is required."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         try:
             target = User.objects.get(id_no=target_id)
@@ -129,18 +138,20 @@ class HostelViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def unassign(self, request, pk=None):
         """
-        End a user's occupancy in this hostel. Non-admins may only unassign
-        themselves.
+        End a student's occupancy in this hostel. Admin-only, for the same
+        reason as `assign`: students do not move themselves in or out.
         """
-        hostel = self.get_object()
-        is_admin = request.user.user_type in ['developer', 'maintainer']
-        target_id = request.data.get('user_id') or request.user.id_no
-
-        if str(target_id) != str(request.user.id_no) and not is_admin:
+        if not is_hostel_admin(request.user):
             return Response(
-                {"detail": "You may only unassign yourself from a hostel."},
+                {"detail": "Hostel rooms are allocated by the campus administration."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        hostel = self.get_object()
+        target_id = request.data.get('user_id')
+        if not target_id:
+            return Response({"detail": "user_id is required."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         try:
             target = User.objects.get(id_no=target_id)
