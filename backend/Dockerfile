@@ -7,11 +7,13 @@ ENV PYTHONUNBUFFERED 1
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies
+# Install system dependencies. default-libmysqlclient-dev is required to build
+# mysqlclient, the driver for Django's built-in MySQL backend.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
     build-essential \
     pkg-config \
+    default-libmysqlclient-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

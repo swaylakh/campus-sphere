@@ -1,0 +1,67 @@
+# Production-ish stack: gunicorn behind nginx, no source mounts, no dev server.
+# The README referenced this file for years without it existing.
+#
+#   docker compose -f docker-compose.prod.yml up --build -d
+#   docker compose -f docker-compose.prod.yml exec backend python manage.py migrate
+#   docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+#
+# Set the secrets below via a .env file next to this one rather than editing it:
+#   DB_PASSWORD, DB_ROOT_PASSWORD, SECRET_KEY, ALLOWED_HOSTS, CORS_ALLOWED_ORIGINS
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    volumes:
+      - mysql_data:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${DB_NAME:-campus_sphere}
+      - MYSQL_USER=${DB_USER:-campus_user}
+      - MYSQL_PASSWORD=${DB_PASSWORD:?set DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn --bind 0.0.0.0:8000 --workers 3 campus_sphere.wsgi:application"
+    expose:
+      - "8000"
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=False
+      - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY}
+      - DB_NAME=${DB_NAME:-campus_sphere}
+      - DB_USER=${DB_USER:-campus_user}
+      - DB_PASSWORD=${DB_PASSWORD:?set DB_PASSWORD}
+      - DB_HOST=db
+      - DB_PORT=3306
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+      args:
+        # CRA inlines this at build time, so it must be set here, not at runtime.
+        - REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:

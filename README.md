@@ -1,347 +1,259 @@
 # Campus Sphere
 
-Campus Sphere is a comprehensive campus management and social networking platform for students. It allows students to manage courses, view hostel information, join clubs, participate in events, connect with friends, and chat with each other.
+Campus Sphere is a campus management platform for students. It lets students
+manage course enrollments, view hostel and room assignments, join clubs, and
+register for events, with an administrative tier for staff.
 
 ## Features
 
-- **Authentication System**: Registration, login, and profile management
-- **Courses**: Browse courses, enroll/unenroll, view details and participants
-- **Hostels**: View hostel information, room details, and occupancy
-- **Clubs**: Create and join clubs, manage club memberships, organize club events
-- **Events**: Browse events, register for events, view event details and participants
-- **Friends**: Send/accept friend requests, view friend list
-- **Chat System**: Direct messaging, group chats, message history
+- **Authentication**: Registration, login, JWT sessions with refresh, logout
+  with token revocation, and profile/password management
+- **Courses**: Browse and search courses, enrol and unenrol, view course details
+  and enrolled students; admins can create, edit and bulk enrol/unenrol
+- **Hostels**: Browse hostels, see your own room assignment, assign yourself to
+  a room or move to another; admins can create hostels, add rooms in bulk and
+  assign students
+- **Clubs**: Browse and search clubs, join and leave, view members and their
+  roles; club leaders can edit their club and add members, admins can create and
+  delete clubs
+- **Events**: Browse upcoming events (and past ones on request), register and
+  unregister, view participants; club members and admins can create and edit
+  events and mark attendance
+
+> Earlier versions of this README also advertised a Friends system and a Chat
+> system. Neither was ever reachable from the UI, and both have been removed
+> from the codebase.
 
 ## Technology Stack
 
 ### Backend
-- **Django**: Web framework
-- **Django REST Framework**: API development
-- **MySQL**: Database
-- **JWT Authentication**: User authentication and authorization
+- **Django 4.2** with **Django REST Framework**
+- **MySQL** (via `mysqlclient` and Django's built-in MySQL backend)
+- **JWT** authentication via `djangorestframework-simplejwt`, with refresh-token
+  blacklisting
 
 ### Frontend
-- **React**: JavaScript library for building the user interface
-- **Material-UI**: React component library for consistent styling
-- **Axios**: HTTP client for API communication
-- **React Router**: For application navigation
-- **Context API**: State management
+- **React 18** with **Material-UI**
+- **Axios** for API calls, **React Router** for navigation
+- **Context API** for auth state
 
-### Deployment(optional)
-- **Docker**: Containerization for consistent development and deployment
-- **Docker Compose**: Multi-container application orchestration
+### Tooling
+- **Docker** / **Docker Compose** for development and deployment
+- **GitHub Actions** CI running both test suites, a missing-migration check and
+  the production build
 
 ## Project Structure
 
 ```
-├── backend/                # Django backend project
-│   ├── api/                # API application
+├── backend/                # Django project
+│   ├── api/
 │   │   ├── models/         # Data models
 │   │   ├── serializers/    # DRF serializers
 │   │   ├── views/          # API views
-│   ├── campus_sphere/      # Django project settings
-├── frontend/               # React frontend project
-│   ├── public/             # Static assets
-│   ├── src/                # Source code
-│   │   ├── components/     # Reusable UI components
-│   │   ├── context/        # Context providers
-│   │   ├── pages/          # Page components
-│   │   ├── services/       # API service functions
-├── docker-compose.yml      # Docker compose configuration
+│   │   ├── migrations/     # Schema history (version-controlled)
+│   │   ├── management/     # seed_demo, createmaintainer, wait_for_db
+│   │   └── tests/          # API test suite
+│   └── campus_sphere/      # Settings and URL config
+├── frontend/               # React app
+│   └── src/
+│       ├── components/     # Shared UI (Header, Footer, Navbar, guards)
+│       ├── context/        # AuthContext
+│       ├── pages/          # Page components and their tests
+│       └── services/       # API service layer
+├── docker-compose.yml      # Development stack
+└── docker-compose.prod.yml # Production stack (gunicorn + nginx)
 ```
+
+See `project-structure.md` for the full tree.
 
 ## Getting Started
 
-### Prerequisites
-- Docker and Docker Compose
-- Node.js (for local frontend development)
-- Python (for local backend development)
+### Option A: Docker (quickest)
 
-### Installation and Setup
+```bash
+git clone https://github.com/ShahVraj27/campus-sphere.git
+cd campus-sphere
+docker compose up --build
+```
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/ShahVraj27/campus-sphere.git
-   cd campus-sphere
-   ```
-### Use docker for deployment or setup backend and frontend individually
-### Setup using docker
-1. Start the application using Docker Compose:(Not Sure of its working)
-   ```bash
-   docker-compose up
-   ```
+Then load some demo data:
 
-2. Access the application:
-   - Frontend: http://localhost:3000
-   - Backend API: http://localhost:8000/api
-   - Admin interface: http://localhost:8000/admin
+```bash
+docker compose exec backend python manage.py seed_demo
+```
 
-### Development Setup
+- Frontend: http://localhost:3000
+- API: http://localhost:8000/api
+- Admin: http://localhost:8000/admin
 
-#### Backend (Django)
+### Option B: Run the services directly
 
-1. Create a virtual environment:
-   ```bash
-   cd backend
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-   Before starting, make sure you have the following files in your project:
+#### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- A MySQL 8 (or MariaDB) server
 
-2. Create manage.py in backend/ directory:
-   ```bash
-   #!/usr/bin/env python
-   """Django's command-line utility for administrative tasks."""
-      import os
-      import sys
+#### Backend
 
-      def main():
-         """Run administrative tasks."""
-         os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campus_sphere.settings')
-         try:
-            from django.core.management import execute_from_command_line
-         except ImportError as exc:
-            raise ImportError(
-                  "Couldn't import Django. Are you sure it's installed and "
-                  "available on your PYTHONPATH environment variable? Did you "
-                  "forget to activate a virtual environment?"
-            ) from exc
-         execute_from_command_line(sys.argv)
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate       # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-   if __name__ == '__main__':
-      main()
-   ```
+`mysqlclient` builds against the MySQL client headers. On Debian/Ubuntu:
+`sudo apt-get install default-libmysqlclient-dev pkg-config`.
 
-3. Create wsgi.py in backend/campus_sphere/ directory:
-   ```bash
-   """
-   WSGI config for campus_sphere project.
-   """
+Create the database:
 
-   import os
-   from django.core.wsgi import get_wsgi_application
+```sql
+CREATE DATABASE campus_sphere CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'campus_user'@'localhost' IDENTIFIED BY 'campus_password';
+GRANT ALL PRIVILEGES ON campus_sphere.* TO 'campus_user'@'localhost';
+FLUSH PRIVILEGES;
+```
 
-   os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campus_sphere.settings')
-   application = get_wsgi_application()
-      ```
-4. Create asgi.py in backend/campus_sphere/ directory:
-   ```bash
-   """
-   ASGI config for campus_sphere project.
-   """
+Create `backend/.env` by copying `backend/.env.example`, then fill it in. **One
+`KEY=value` per line** — a single-line `.env` parses as one variable and silently
+falls back to defaults for everything else.
 
-   import os
-   from django.core.asgi import get_asgi_application
+```bash
+python manage.py migrate
+python manage.py seed_demo        # optional demo data
+python manage.py createsuperuser  # creates a 'developer' account
+python manage.py runserver
+```
 
-   os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campus_sphere.settings')
-   application = get_asgi_application()
-      ```
-5. Create .env file in backend/ directory:
-   DEBUG=True
-   SECRET_KEY=your-secret-development-key
-   DB_NAME=campus_sphere
-   DB_USER=campus_user
-   DB_PASSWORD=campus_password
-   DB_HOST=localhost
-   DB_PORT=3306
+#### Frontend
 
-6. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   pip install setuptools djangorestframework-simplejwt
-   ```
-7. create database using mysql(example):
-   ```bash
-   CREATE DATABASE campus_sphere CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'campus_user'@'localhost' IDENTIFIED BY 'campus_password';
-   GRANT ALL PRIVILEGES ON campus_sphere.* TO 'campus_user'@'localhost';
-   FLUSH PRIVILEGES;
-   ```
-8. Run migrations and create a superuser:
-   ```bash
-   python manage.py migrate
-   python manage.py makemigrations api
-   python manage.py createsuperuser
-   ```
+```bash
+cd frontend
+npm install
+cp .env.example .env
+npm start
+```
 
-5. Start the development backend server:
-   ```bash
-   python manage.py runserver
-   ```
+### Demo accounts
 
-#### Frontend (React)
+`seed_demo` creates 8 students, 5 courses, 2 hostels, 4 clubs and 6 events
+(a mix of past and future). All accounts share the password `campus123`:
 
-1. Install dependencies:
-   ```bash
-   cd frontend
-   npm install
-   ```
+| Role | ID number |
+|---|---|
+| Developer | `DEV001` |
+| Maintainer | `MAINT001` |
+| Student | `2023A7PS0466G` |
 
-2. Set up environment variables (create .env.local file in the frontend/ directory):
-   ```
-   REACT_APP_API_URL=http://localhost:8000/api
-   ```
-
-3. Start the development server:
-   ```bash
-   npm start
-   ```
+Re-run with `--flush` to reset: `python manage.py seed_demo --flush`.
 
 ## API Endpoints
 
 ### Authentication
-- `POST /api/auth/register/`: Register a new user
-- `POST /api/auth/token/`: Obtain JWT tokens
-- `POST /api/auth/token/refresh/`: Refresh JWT tokens
+- `POST /api/auth/register/` — Register a new user
+- `POST /api/auth/token/` — Obtain JWT tokens
+- `POST /api/auth/token/refresh/` — Refresh an access token
+- `POST /api/auth/logout/` — Blacklist a refresh token
 
 ### Users
-- `GET /api/users/`: List all users
-- `GET /api/users/me/`: Get current user's profile
-- `PUT /api/users/update_me/`: Update current user's profile
+- `GET /api/users/` — List all users *(admin only)*
+- `POST /api/users/` — Create a user *(admin only)*
+- `GET /api/users/me/` — Current user's profile
+- `PUT|PATCH /api/users/update_me/` — Update own profile or password
+- `GET|PUT|PATCH|DELETE /api/users/<id_no>/` — Self or admin only
 
 ### Courses
-- `GET /api/courses/`: List all courses
-- `GET /api/courses/<id>/`: Get course details
-- `GET /api/courses/<id>/students/`: Get course students
-- `POST /api/courses/<id>/enroll/`: Enroll in a course
-- `POST /api/courses/<id>/unenroll/`: Unenroll from a course
+- `GET /api/courses/`, `GET /api/courses/<id>/`
+- `GET /api/courses/<id>/students/`
+- `POST /api/courses/<id>/enroll/` · `POST /api/courses/<id>/unenroll/`
+- `POST /api/courses/<id>/bulk_enroll/` · `bulk_unenroll/` *(admin only)*
+- `GET /api/enrollments/` — scoped to the requesting user unless admin
 
 ### Hostels
-- `GET /api/hostels/`: List all hostels
-- `GET /api/hostels/<id>/`: Get hostel details
-- `GET /api/hostels/<id>/rooms/`: Get hostel rooms
-- `GET /api/rooms/<id>/occupants/`: Get room occupants
+- `GET /api/hostels/`, `GET /api/hostels/<id>/`
+- `GET /api/hostels/my_hostel/` — current assignment (404 if unassigned)
+- `GET /api/hostels/<id>/rooms/` · `GET /api/hostels/<id>/residents/`
+- `POST /api/hostels/<id>/assign/` · `POST /api/hostels/<id>/unassign/`
+- `POST /api/hostels/<id>/bulk_assign/` · `create_rooms/` *(admin only)*
+- `GET /api/rooms/`, `GET /api/rooms/<id>/occupants/`, `GET /api/occupancies/`
 
 ### Clubs
-- `GET /api/clubs/`: List all clubs
-- `GET /api/clubs/<name>/`: Get club details
-- `GET /api/clubs/<name>/members/`: Get club members
-- `POST /api/clubs/<name>/join/`: Join a club
-- `POST /api/clubs/<name>/leave/`: Leave a club
+- `GET /api/clubs/`, `GET /api/clubs/<name>/`
+- `GET|POST /api/clubs/<name>/members/` — POST adds a member *(leaders/admins)*
+- `POST /api/clubs/<name>/join/` · `POST /api/clubs/<name>/leave/`
+- `GET /api/club-memberships/my_clubs/`
 
 ### Events
-- `GET /api/events/`: List all events
-- `GET /api/events/<id>/`: Get event details
-- `GET /api/events/<id>/participants/`: Get event participants
-- `POST /api/events/<id>/register/`: Register for an event
-- `POST /api/events/<id>/unregister/`: Unregister from an event
-
-### Friends
-- `GET /api/friends/my_friends/`: Get current user's friends
-- `GET /api/friend-requests/sent/`: Get sent friend requests
-- `GET /api/friend-requests/received/`: Get received friend requests
-- `POST /api/friend-requests/`: Send a friend request
-- `POST /api/friend-requests/<id>/accept/`: Accept a friend request
-- `POST /api/friend-requests/<id>/reject/`: Reject a friend request
-
-### Chat
-- `GET /api/chats/`: Get user's chats
-- `GET /api/chats/<id>/`: Get chat details
-- `GET /api/chats/<id>/messages/`: Get chat messages
-- `POST /api/chats/`: Create a new chat
-- `POST /api/messages/`: Send a message
-- `POST /api/messages/mark_read/`: Mark messages as read
+- `GET /api/events/` — future events by default; `?include_past=true`,
+  `?club=<name>`, `?from_date=`, `?to_date=`
+- `GET /api/events/<id>/` · `GET /api/events/<id>/participants/`
+- `POST /api/events/<id>/register/` · `POST /api/events/<id>/unregister/`
+- `GET /api/event-participations/my_events/`
+- `PATCH /api/event-participations/<id>/` — mark attendance *(club members/admins)*
 
 ## User Roles and Permissions
 
-Campus Sphere has three user types with different permission levels:
-
-1. **Developer**: Has the highest level of permissions
-   - Can access and modify all data
-   - Can add/remove users, courses, hostels, etc.
-   - Has direct database access
-
-2. **Maintainer**: Administrative role with limited permissions
-   - Can manage most data through the application interface
-   - Cannot directly access the database
-   - Can create/edit courses, hostels, clubs, etc.
-
-3. **Regular User**: Standard student account
-   - Can only modify their own profile
-   - Can join/leave courses, clubs, events
-   - Can send friend requests and chat with friends
+1. **Developer** — Django superuser; full access to the API and admin site
+2. **Maintainer** — administrative access through the API and admin site;
+   create via `python manage.py createmaintainer <id_no>`
+3. **Regular user** — can edit only their own profile, and can enrol in courses,
+   join clubs, register for events and manage their own hostel assignment
 
 ## Database Schema
 
-The database is designed with the following main entities:
-
-- **User**: Student information including ID, name, email, password
-- **Course**: Academic course information
-- **Enrollment**: Relationship between users and courses
-- **Hostel**: Student accommodation information
-- **Room**: Rooms within hostels
-- **Occupancy**: Assignment of users to rooms
-- **Club**: Student organizations and clubs
-- **ClubMembership**: Relationship between users and clubs
-- **Event**: Events organized by clubs
-- **EventParticipation**: Users participating in events
-- **Friend**: Friendship connections between users
-- **FriendRequest**: Pending friendship requests
-- **Chat**: Conversations between users
-- **Message**: Individual messages within chats
-- **GroupChat**: Information for group conversations
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature-name`
-3. Commit your changes: `git commit -m 'Add some feature'`
-4. Push to the branch: `git push origin feature-name`
-5. Submit a pull request
+- **User** — ID number (primary key), name, email, password, user type
+- **Course** / **Enrollment** — courses and who is enrolled in them
+- **Hostel** / **Room** / **Occupancy** — accommodation. A user may hold many
+  occupancy rows over time but only one active (`to_date IS NULL`) at once
+- **Club** / **ClubMembership** — clubs (keyed by name) and their members/roles
+- **Event** / **EventParticipation** — club events, registrations and attendance
 
 ## Testing
 
-### Backend Tests
 ```bash
-cd backend
-python manage.py test
+cd backend && python manage.py test api    # 98 tests, runs on SQLite
+cd frontend && CI=true npm test            # 44 tests
 ```
 
-### Frontend Tests
-```bash
-cd frontend
-npm test
-```
+The backend suite needs no MySQL server: `settings.py` switches to an in-memory
+SQLite database whenever `test` is on the command line.
 
 ## Deployment
 
-### Using Docker (Recommended)
+### Docker
 
-1. Build and run the containers:
-   ```bash
-   docker-compose -f docker-compose.prod.yml build
-   docker-compose -f docker-compose.prod.yml up -d
-   ```
+```bash
+docker compose -f docker-compose.prod.yml up --build -d
+docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+```
 
-2. Run migrations:
-   ```bash
-   docker-compose -f docker-compose.prod.yml exec backend python manage.py migrate
-   ```
+Migrations and `collectstatic` run automatically on start. Supply
+`SECRET_KEY`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `ALLOWED_HOSTS`,
+`CORS_ALLOWED_ORIGINS` and `REACT_APP_API_URL` via a `.env` file next to
+`docker-compose.prod.yml`. This serves gunicorn on :8000 and the built frontend
+through nginx on :80.
 
-3. Create a superuser:
-   ```bash
-   docker-compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
-   ```
+Note `REACT_APP_API_URL` is inlined at **build** time by Create React App, so
+changing it requires rebuilding the frontend image.
 
-### Manual Deployment
+### Manual
 
-#### Backend
-1. Set up a production database (MySQL)
-2. Configure environment variables for production
-3. Collect static files: `python manage.py collectstatic`
-4. Run via WSGI/ASGI server like Gunicorn or Daphne
-5. Set up Nginx as a reverse proxy
+1. Provision MySQL and set the environment variables above
+2. `python manage.py migrate && python manage.py collectstatic`
+3. Serve with `gunicorn campus_sphere.wsgi:application` behind nginx
+4. `npm run build` in `frontend/` and serve `build/` as static files
 
-#### Frontend
-1. Build the React application: `npm run build`
-2. Serve the static files using Nginx or a similar web server
+## Contributing
+
+1. Create a feature branch: `git checkout -b feature-name`
+2. Make your changes and add tests
+3. Confirm both suites pass, then open a pull request — CI runs them on every PR
 
 ## Acknowledgements
 
-- All contributors who helped build this project
-  - Arnav Adivi (2023A7PS0466G)
-  - Siddhant Kedia (2023A7PS0375G)
-  - Jayant Choudhary (2023A7PS0404G)
-  - Vraj Shah (2023A7PS0478G)
-  - Tejas Singh Sodhi (2023A7PS0363G)
-  - Swayam Lakhotia (2023A7PS0368G)
+- Arnav Adivi (2023A7PS0466G)
+- Siddhant Kedia (2023A7PS0375G)
+- Jayant Choudhary (2023A7PS0404G)
+- Vraj Shah (2023A7PS0478G)
+- Tejas Singh Sodhi (2023A7PS0363G)
+- Swayam Lakhotia (2023A7PS0368G)
