@@ -13,17 +13,7 @@ from ..serializers.user_serializers import (
 User = get_user_model()
 
 
-ADMIN_TYPES = ['developer', 'maintainer']
-
-
-def is_admin(user):
-    return getattr(user, 'user_type', None) in ADMIN_TYPES
-
-
-class IsAdminUserType(permissions.BasePermission):
-    """Allows only developer/maintainer accounts."""
-    def has_permission(self, request, view):
-        return request.user.is_authenticated and is_admin(request.user)
+from ..permissions import IsCampusAdmin as IsAdminUserType, IsDeveloper, is_campus_admin as is_admin
 
 
 class IsUserOrAdmin(permissions.BasePermission):
@@ -89,9 +79,14 @@ class UserViewSet(viewsets.ModelViewSet):
         """
         Instantiates and returns the list of permissions that this view requires.
         """
-        if self.action in ('list', 'create'):
-            # Listing every account and creating accounts are both admin-only.
+        if self.action == 'list':
+            # Maintainers need the user list to pick students for bulk
+            # enrolment and room allocation.
             permission_classes = [permissions.IsAuthenticated, IsAdminUserType]
+        elif self.action in ('create', 'destroy'):
+            # Accounts and roles belong to developers: a maintainer operates on
+            # the people who already exist but does not add or remove them.
+            permission_classes = [permissions.IsAuthenticated, IsDeveloper]
         elif self.action in ('me', 'update_me'):
             permission_classes = [permissions.IsAuthenticated]
         else:

@@ -41,7 +41,7 @@ import userService from '../services/user.service';
 const CourseDetail = () => {
   const { courseId } = useParams();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDeveloper } = useAuth();
   // Staff accounts administer courses rather than taking them.
   const canApply = !isAdmin();
   
@@ -442,7 +442,9 @@ const CourseDetail = () => {
             </Box>
             
             <Box>
-              {isAdmin() && (
+              {/* Editing and removing catalogue records is a developer action;
+                  maintainers operate what already exists. */}
+              {isDeveloper() && (
                 <>
                   <Button
                     variant="outlined"

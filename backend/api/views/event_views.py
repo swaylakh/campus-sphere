@@ -10,8 +10,7 @@ from ..serializers.event_serializers import (
 )
 
 
-def is_campus_admin(user):
-    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
+from ..permissions import is_campus_admin, is_developer
 
 
 def runs_club(user, club_name):
@@ -32,7 +31,7 @@ class IsClubMemberOrReadOnly(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return True
 
-        if is_campus_admin(request.user):
+        if is_developer(request.user):
             return True
 
         # For create, the club must be one the user actually runs
@@ -48,7 +47,7 @@ class IsClubMemberOrReadOnly(permissions.BasePermission):
             return True
 
         # Write permissions are only allowed to admins or club members
-        if is_campus_admin(request.user):
+        if is_developer(request.user):
             return True
 
         # This permission guards both EventViewSet (obj is an Event) and
@@ -208,7 +207,7 @@ class EventParticipationViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(event_id=event_id)
             
         # Regular users can only see their own participations
-        if self.request.user.user_type not in ['developer', 'maintainer']:
+        if not is_campus_admin(self.request.user):
             queryset = queryset.filter(user=self.request.user)
             
         return queryset

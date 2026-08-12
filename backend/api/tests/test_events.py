@@ -54,7 +54,7 @@ class PastEventTests(APITestBase):
 
     def test_editing_a_past_event_succeeds(self):
         """This returned HTTP 500 before -- an uncaught Django ValidationError."""
-        self.login(self.maintainer)
+        self.login(self.developer)
         response = self.client.patch(
             f'/api/events/{self.past_event.id}/', {'location': 'Relocated Hall'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
@@ -63,7 +63,7 @@ class PastEventTests(APITestBase):
         self.assertEqual(self.past_event.location, 'Relocated Hall')
 
     def test_creating_an_event_in_the_past_is_rejected_with_400(self):
-        self.login(self.maintainer)
+        self.login(self.developer)
         response = self.client.post('/api/events/', {
             'name': 'Backdated',
             'club': self.club.name,
@@ -101,8 +101,8 @@ class EventWriteTests(APITestBase):
         }, format='json')
         self.assertEqual(response.status_code, 403)
 
-    def test_admin_can_delete_an_event(self):
-        self.login(self.maintainer)
+    def test_a_developer_can_delete_an_event(self):
+        self.login(self.developer)
         response = self.client.delete(f'/api/events/{self.future_event.id}/')
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Event.objects.filter(pk=self.future_event.pk).exists())
@@ -158,9 +158,9 @@ class AttendanceTests(APITestBase):
     """Marking attendance is only meaningful for events that have happened, so
     it depends on the past-event fix above."""
 
-    def test_admin_can_mark_attendance_on_a_past_event(self):
+    def test_a_developer_can_mark_attendance_on_a_past_event(self):
         participation = self.register_for(self.other_student, self.past_event)
-        self.login(self.maintainer)
+        self.login(self.developer)
 
         response = self.client.patch(
             f'/api/event-participations/{participation.id}/', {'attended': True}, format='json')

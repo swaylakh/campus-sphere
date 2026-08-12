@@ -33,7 +33,7 @@ import { useAuth } from '../context/AuthContext';
 import courseService from '../services/course.service';
 
 const Courses = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDeveloper } = useAuth();
   // Staff accounts administer courses rather than taking them.
   const canApply = !isAdmin();
   const [courses, setCourses] = useState([]);
@@ -218,7 +218,8 @@ const Courses = () => {
             }}
           />
           
-          {isAdmin() && (
+          {/* The catalogue belongs to developers; maintainers operate it. */}
+          {isDeveloper() && (
             <Button
               variant="contained"
               color="primary"

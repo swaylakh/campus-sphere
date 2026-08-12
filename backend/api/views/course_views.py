@@ -3,36 +3,24 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from ..models import Course, Enrollment, User, ApprovalStatus
+from ..permissions import IsDeveloperOrReadOnly, is_campus_admin
 from ..serializers.course_serializers import (
     CourseSerializer, CourseDetailSerializer, EnrollmentSerializer, CourseWithStudentsSerializer
 )
 
 
-def is_campus_admin(user):
-    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
-
-
-class IsAdminOrReadOnly(permissions.BasePermission):
-    """
-    Custom permission to only allow admins to create/edit courses
-    """
-    def has_permission(self, request, view):
-        # Read permissions are allowed to any authenticated request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-            
-        # Write permissions are only allowed to admins
-        return request.user.user_type in ['developer', 'maintainer']
-
-
 class CourseViewSet(viewsets.ModelViewSet):
     """
-    API endpoint for courses
+    API endpoint for courses.
+
+    The catalogue itself belongs to developers: only they add, edit or remove a
+    course. Maintainers operate it -- approving applications and enrolling
+    students in courses that already exist.
     """
     queryset = Course.objects.all()
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated, IsDeveloperOrReadOnly]
 
-    # Enrolling yourself is a POST, so the class-level IsAdminOrReadOnly used to
+    # Enrolling yourself is a POST, so the class-level catalogue permission used to
     # reject it with 403 for every regular student -- the exact users the feature
     # exists for. bulk_enroll/bulk_unenroll appear here too because they run
     # their own inline admin check, which is then the authoritative one.
@@ -129,7 +117,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         """
         Bulk enroll students in a course (admin only)
         """
-        if request.user.user_type not in ['developer', 'maintainer']:
+        if not is_campus_admin(request.user):
             return Response(
                 {"detail": "You do not have permission to perform this action."},
                 status=status.HTTP_403_FORBIDDEN
@@ -195,7 +183,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         """
         Bulk unenroll students from a course (admin only)
         """
-        if request.user.user_type not in ['developer', 'maintainer']:
+        if not is_campus_admin(request.user):
             return Response(
                 {"detail": "You do not have permission to perform this action."},
                 status=status.HTTP_403_FORBIDDEN
@@ -316,7 +304,7 @@ class EnrollmentViewSet(viewsets.ModelViewSet):
         Create enrollment(s) - allows admin to enroll others
         """
         # Check if admin is trying to enroll other users
-        if request.user.user_type in ['developer', 'maintainer']:
+        if is_campus_admin(request.user):
             # Handle bulk enrollment
             if 'bulk_enrollments' in request.data:
                 created_enrollments = []

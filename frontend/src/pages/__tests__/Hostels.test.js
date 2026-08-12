@@ -2,7 +2,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import Hostels from '../Hostels';
 import hostelService from '../../services/hostel.service';
-import { renderWithProviders, fixtures, notFound, STUDENT, ADMIN } from '../../testUtils';
+import { renderWithProviders, fixtures, notFound, STUDENT, ADMIN, DEVELOPER } from '../../testUtils';
 
 jest.mock('../../services/hostel.service');
 
@@ -60,19 +60,29 @@ describe('Hostels', () => {
     expect(screen.queryByText('Your Hostel')).not.toBeInTheDocument();
   });
 
-  it('offers a staff account no room either, but keeps Add Hostel', async () => {
+  it('offers a staff account no room', async () => {
     hostelService.getMyHostel.mockRejectedValue(notFound());
     renderWithProviders(<Hostels />, { user: ADMIN });
 
     await screen.findByText('AH-1');
     expect(screen.queryByRole('button', { name: /Assign Me/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Add Hostel/i })).toBeInTheDocument();
   });
 
-  it('hides Add Hostel from students', async () => {
-    renderWithProviders(<Hostels />, { user: STUDENT });
+  it('hides Add Hostel from students and maintainers', async () => {
+    // Creating hostels is catalogue work: developers only. A maintainer
+    // allocates the rooms that exist.
+    for (const user of [STUDENT, ADMIN]) {
+      const { unmount } = renderWithProviders(<Hostels />, { user });
+      await screen.findByText('AH-1');
+      expect(screen.queryByRole('button', { name: /Add Hostel/i })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('shows Add Hostel to a developer', async () => {
+    renderWithProviders(<Hostels />, { user: DEVELOPER });
     await screen.findByText('AH-1');
-    expect(screen.queryByRole('button', { name: /Add Hostel/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add Hostel/i })).toBeInTheDocument();
   });
 
   it('links to the detail page with a real id', async () => {

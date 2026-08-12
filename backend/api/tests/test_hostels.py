@@ -300,8 +300,8 @@ class CreateRoomsTests(APITestBase):
             f'/api/hostels/{self.hostel.id}/create_rooms/',
             {'room_count': 2, 'starting_number': 200}, format='json').status_code, 403)
 
-    def test_admin_creates_rooms(self):
-        self.login(self.maintainer)
+    def test_a_developer_creates_rooms(self):
+        self.login(self.developer)
         response = self.client.post(
             f'/api/hostels/{self.hostel.id}/create_rooms/',
             {'room_count': 3, 'starting_number': 200}, format='json')
@@ -314,14 +314,14 @@ class HostelCreationTests(APITestBase):
 
     def test_create_no_longer_invents_a_room_101(self):
         """perform_create used to always create a hardcoded room "101"."""
-        self.login(self.maintainer)
+        self.login(self.developer)
         response = self.client.post('/api/hostels/', {
             'hostel_name': 'Empty Bhawan', 'location': 'West'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['total_rooms'], 0)
 
     def test_initial_rooms_creates_that_many_rooms(self):
-        self.login(self.maintainer)
+        self.login(self.developer)
         response = self.client.post('/api/hostels/', {
             'hostel_name': 'Stocked Bhawan', 'location': 'West',
             'initial_rooms': 5}, format='json')

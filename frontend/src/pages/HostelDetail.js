@@ -43,7 +43,7 @@ import userService from '../services/user.service';
 const HostelDetail = () => {
   const { hostelId } = useParams();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDeveloper } = useAuth();
   
   const [hostel, setHostel] = useState(null);
   const [residents, setResidents] = useState([]);
@@ -405,7 +405,9 @@ const HostelDetail = () => {
             </Box>
             
             <Box>
-              {isAdmin() && (
+              {/* Editing and removing catalogue records is a developer action;
+                  maintainers operate what already exists. */}
+              {isDeveloper() && (
                 <>
                   <Button
                     variant="outlined"
@@ -432,16 +434,18 @@ const HostelDetail = () => {
           <Divider sx={{ my: 2 }} />
           
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2, gap: 1 }}>
+            {isDeveloper() && (
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<AddIcon />}
+                onClick={() => setOpenCreateRoomsDialog(true)}
+              >
+                Create Rooms
+              </Button>
+            )}
             {isAdmin() && (
               <>
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  startIcon={<AddIcon />}
-                  onClick={() => setOpenCreateRoomsDialog(true)}
-                >
-                  Create Rooms
-                </Button>
                 <Button
                   variant="contained"
                   color="primary"

@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ClubDetail from '../ClubDetail';
 import clubService from '../../services/club.service';
-import { renderWithProviders, fixtures, ADMIN } from '../../testUtils';
+import { renderWithProviders, fixtures, ADMIN, DEVELOPER } from '../../testUtils';
 
 jest.mock('../../services/club.service');
 
@@ -146,10 +146,19 @@ describe('ClubDetail', () => {
     expect(screen.queryByRole('button', { name: /^Edit$/i })).not.toBeInTheDocument();
   });
 
-  it('gives an admin the delete action', async () => {
-    renderPage({ user: ADMIN });
+  it('gives a developer the delete action', async () => {
+    renderPage({ user: DEVELOPER });
     await screen.findByRole('heading', { name: 'Coding Club' });
     expect(screen.getByRole('button', { name: /^Delete$/i })).toBeInTheDocument();
+  });
+
+  it('withholds delete from a maintainer', async () => {
+    // Removing a club from the catalogue is a developer action.
+    renderPage({ user: ADMIN });
+    await screen.findByRole('heading', { name: 'Coding Club' });
+    expect(screen.queryByRole('button', { name: /^Delete$/i })).not.toBeInTheDocument();
+    // ...but they can still manage the membership.
+    expect(screen.getByRole('button', { name: /Add Member/i })).toBeInTheDocument();
   });
 
   it('reports failure without crashing when the club cannot be loaded', async () => {

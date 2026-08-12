@@ -16,7 +16,7 @@ class CourseReadTests(APITestBase):
         self.assertEqual(response.data['course_name'], 'Data Structures')
 
     def test_department_is_derived_from_the_course_id(self):
-        self.login(self.maintainer)
+        self.login(self.developer)
         response = self.client.post(
             '/api/courses/', {'course_id': 'BIO F101', 'course_name': 'Biology'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)

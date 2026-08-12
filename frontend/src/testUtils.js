@@ -14,7 +14,10 @@ export const STUDENT = {
   user_type: 'user',
 };
 
+// A maintainer: operates the catalogue (approvals, enrolment, allocation).
 export const ADMIN = { ...STUDENT, id_no: 'MAINT001', name: 'Maintainer', user_type: 'maintainer' };
+// A developer: additionally owns the catalogue itself.
+export const DEVELOPER = { ...STUDENT, id_no: 'DEV001', name: 'Dev Admin', user_type: 'developer' };
 
 /**
  * Render a component inside the providers it expects, with auth already

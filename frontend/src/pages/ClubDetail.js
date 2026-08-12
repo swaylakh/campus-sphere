@@ -40,7 +40,7 @@ const ClubDetail = () => {
   // The route is /clubs/:clubName -- the Club primary key is its name.
   const { clubName } = useParams();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDeveloper } = useAuth();
 
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
@@ -371,7 +371,8 @@ const ClubDetail = () => {
                   </Button>
                 </>
               )}
-              {isAdmin() && (
+              {/* Removing a club from the catalogue is a developer action. */}
+              {isDeveloper() && (
                 <Button
                   variant="outlined"
                   color="error"

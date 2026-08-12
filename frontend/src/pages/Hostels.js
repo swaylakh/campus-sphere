@@ -31,7 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import hostelService from '../services/hostel.service';
 
 const Hostels = () => {
-  const { isAdmin } = useAuth();
+  const { isDeveloper } = useAuth();
   const [hostels, setHostels] = useState([]);
   const [assignedHostel, setAssignedHostel] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -171,7 +171,8 @@ const Hostels = () => {
             }}
           />
           
-          {isAdmin() && (
+          {/* The catalogue belongs to developers; maintainers allocate rooms. */}
+          {isDeveloper() && (
             <Button
               variant="contained"
               color="primary"

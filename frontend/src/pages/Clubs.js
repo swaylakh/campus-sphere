@@ -34,7 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import clubService from '../services/club.service';
 
 const Clubs = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDeveloper } = useAuth();
   // Staff accounts administer clubs rather than belonging to them.
   const canApply = !isAdmin();
 
@@ -227,7 +227,8 @@ const Clubs = () => {
               ),
             }}
           />
-          {isAdmin() && (
+          {/* The catalogue belongs to developers; club leaders run their own club. */}
+          {isDeveloper() && (
             <Button
               variant="contained"
               color="primary"

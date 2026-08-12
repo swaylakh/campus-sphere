@@ -4,22 +4,10 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from ..models import Club, ClubMembership, User, ApprovalStatus, CLUB_ADMIN_ROLES
+from ..permissions import IsCampusAdmin, IsDeveloper, is_campus_admin, is_developer
 from ..serializers.club_serializers import (
     ClubSerializer, ClubDetailSerializer, ClubMembershipSerializer, UserClubsSerializer
 )
-
-
-class IsAdminOrReadOnly(permissions.BasePermission):
-    """
-    Custom permission to only allow admins to create/edit clubs
-    """
-    def has_permission(self, request, view):
-        # Read permissions are allowed to any authenticated request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-            
-        # Write permissions are only allowed to admins
-        return request.user.user_type in ['developer', 'maintainer']
 
 
 def is_campus_admin(user):
@@ -55,8 +43,9 @@ class ClubViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in ['create', 'destroy']:
-            # Deleting a club is admin-only; it used to be open to club leaders.
-            permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+            # Creating and deleting clubs is catalogue work: developers only.
+            # Club leaders run their club but do not get to add or remove one.
+            permission_classes = [permissions.IsAuthenticated, IsDeveloper]
         elif self.action in ['join', 'leave', 'members']:
             # Joining and leaving are POSTs, so IsClubLeaderOrAdmin's object
             # check rejected them with 403 for anyone who was not already a
@@ -278,7 +267,7 @@ class ClubMembershipViewSet(viewsets.ModelViewSet):
         - Only admins can create, delete, or update other users' memberships
         """
         if self.action in ['create', 'destroy']:
-            permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+            permission_classes = [permissions.IsAuthenticated, IsCampusAdmin]
         elif self.action in ['update', 'partial_update']:
             permission_classes = [permissions.IsAuthenticated, IsClubLeaderOrAdmin]
         else:

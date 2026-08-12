@@ -144,8 +144,8 @@ class ClubWriteTests(APITestBase):
             self.client.delete(f'/api/clubs/{self.club.name}/').status_code, 403)
         self.assertTrue(Club.objects.filter(pk=self.club.pk).exists())
 
-    def test_admin_can_delete_the_club(self):
-        self.login(self.maintainer)
+    def test_a_developer_can_delete_the_club(self):
+        self.login(self.developer)
         self.assertEqual(
             self.client.delete(f'/api/clubs/{self.club.name}/').status_code, 204)
         self.assertFalse(Club.objects.filter(pk=self.club.pk).exists())

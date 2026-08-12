@@ -3,6 +3,9 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from ..models import Hostel, Room, Occupancy, User
+from ..permissions import (
+    IsCampusAdmin, IsDeveloperOrReadOnly, is_campus_admin, is_developer,
+)
 from ..serializers.hostel_serializers import (
     HostelSerializer, HostelDetailSerializer, RoomSerializer,
     RoomWithOccupantsSerializer, OccupancySerializer
@@ -13,25 +16,10 @@ from ..serializers.hostel_serializers import (
 ROOM_CAPACITY = 2
 
 
-def is_hostel_admin(user):
-    """
-    Rooms are allocated by the campus administration. Students see their own
-    allocation but never choose or change it.
-    """
-    return getattr(user, 'user_type', None) in ('developer', 'maintainer')
-
-
-class IsAdminOrReadOnly(permissions.BasePermission):
-    """
-    Custom permission to only allow admins to create/edit hostels and rooms
-    """
-    def has_permission(self, request, view):
-        # Read permissions are allowed to any authenticated request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-            
-        # Write permissions are only allowed to admins
-        return request.user.user_type in ['developer', 'maintainer']
+# Rooms are allocated by the campus administration -- an operation, so any
+# staff account may do it. Creating hostels and rooms is catalogue work and is
+# restricted to developers via IsDeveloperOrReadOnly.
+is_hostel_admin = is_campus_admin
 
 
 class HostelViewSet(viewsets.ModelViewSet):
@@ -39,9 +27,9 @@ class HostelViewSet(viewsets.ModelViewSet):
     API endpoint for hostels
     """
     queryset = Hostel.objects.all()
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated, IsDeveloperOrReadOnly]
 
-    # These are POSTs, so the class-level IsAdminOrReadOnly would reject them
+    # These are POSTs, so the class-level catalogue permission would reject them
     # before each action's own inline admin check could run and return a
     # meaningful message. The actions themselves are the authoritative gate.
     ADMIN_ACTIONS = ('assign', 'unassign', 'bulk_assign', 'create_rooms')
@@ -192,7 +180,7 @@ class HostelViewSet(viewsets.ModelViewSet):
         """
         Bulk assign students to a hostel room (admin only)
         """
-        if request.user.user_type not in ['developer', 'maintainer']:
+        if not is_campus_admin(request.user):
             return Response(
                 {"detail": "You do not have permission to perform this action."},
                 status=status.HTTP_403_FORBIDDEN
@@ -302,11 +290,14 @@ class HostelViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def create_rooms(self, request, pk=None):
         """
-        Create multiple rooms for a hostel at once (admin only)
+        Create multiple rooms for a hostel at once.
+
+        Rooms are part of the catalogue, so this is developers only -- a
+        maintainer allocates the rooms that exist but does not add new ones.
         """
-        if request.user.user_type not in ['developer', 'maintainer']:
+        if not is_developer(request.user):
             return Response(
-                {"detail": "You do not have permission to perform this action."},
+                {"detail": "Only a developer can add rooms to a hostel."},
                 status=status.HTTP_403_FORBIDDEN
             )
             
@@ -344,7 +335,7 @@ class RoomViewSet(viewsets.ModelViewSet):
     API endpoint for hostel rooms
     """
     queryset = Room.objects.all()
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated, IsDeveloperOrReadOnly]
     
     def get_serializer_class(self):
         if self.action == 'retrieve' or self.action == 'occupants':
@@ -385,7 +376,7 @@ class OccupancyViewSet(viewsets.ModelViewSet):
         - Only admins can create, update, or delete occupancies
         """
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
-            permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
+            permission_classes = [permissions.IsAuthenticated, IsCampusAdmin]
         else:
             permission_classes = [permissions.IsAuthenticated]
         return [permission() for permission in permission_classes]
@@ -398,6 +389,6 @@ class OccupancyViewSet(viewsets.ModelViewSet):
         """
         user = self.request.user
         queryset = Occupancy.objects.select_related('occupant', 'room__hostel')
-        if user.user_type in ['developer', 'maintainer']:
+        if is_campus_admin(user):
             return queryset
         return queryset.filter(occupant=user)

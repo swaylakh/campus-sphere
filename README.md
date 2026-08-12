@@ -204,11 +204,33 @@ Re-run with `--flush` to reset: `python manage.py seed_demo --flush`.
 
 ## User Roles and Permissions
 
-1. **Developer** — Django superuser; full access to the API and admin site
-2. **Maintainer** — administrative access through the API and admin site;
-   create via `python manage.py createmaintainer <id_no>`
-3. **Regular user** — can edit only their own profile, and can enrol in courses,
-   join clubs, register for events and manage their own hostel assignment
+The split is between **owning** the catalogue and **operating** it.
+
+| | Developer | Maintainer | Student |
+|---|---|---|---|
+| Create / edit / delete courses, hostels, rooms, clubs | ✅ | — | — |
+| Create user accounts, delete users | ✅ | — | — |
+| Create and edit events (staff side) | ✅ | — | — |
+| Approve course applications | ✅ | ✅ | — |
+| Approve club join requests | ✅ | ✅ | — |
+| Allocate and end hostel room allocations | ✅ | ✅ | — |
+| Bulk enrol / unenrol students | ✅ | ✅ | — |
+| Apply for courses, clubs and events | — | — | ✅ |
+
+- **Developer** — Django superuser, and the only role that can change the
+  catalogue itself or manage accounts. Create with `createsuperuser`.
+- **Maintainer** — operates what already exists: approvals, enrolment and room
+  allocation. Creates nothing. Create with
+  `python manage.py createmaintainer <id_no>`.
+- **Regular user** — edits only their own profile, applies for courses and
+  clubs, and registers for events. Hostel rooms are allocated to them.
+
+Staff accounts are administrative: a developer or maintainer is never enrolled
+in a course, admitted to a club, or given a hostel room.
+
+**Club leaders** are a separate, non-staff authority. The leader or coordinator
+of a club approves its join requests, edits the club, adds members, creates its
+events and can transfer leadership -- none of which requires a staff account.
 
 ## Database Schema
 
