@@ -251,9 +251,9 @@ changing it requires rebuilding the frontend image.
 
 ## Acknowledgements
 
-- Arnav Adivi (2023A7PS0466G)
+- Swayam Lakhotia (2023A7PS0368G)
 - Siddhant Kedia (2023A7PS0375G)
 - Jayant Choudhary (2023A7PS0404G)
 - Vraj Shah (2023A7PS0478G)
 - Tejas Singh Sodhi (2023A7PS0363G)
-- Swayam Lakhotia (2023A7PS0368G)
+- Arnav Adivi (2023A7PS0466G)

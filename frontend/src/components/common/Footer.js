@@ -43,7 +43,7 @@ const Footer = () => {
           align="center" 
           sx={{ mt: 1 }}
         >
-          Developed by: Arnav Adivi, Siddhant Kedia, Jayant Choudhary, Vraj Shah, Tejas Singh Sodhi, Swayam Lakhotia
+          Developed by: Swayam Lakhotia, Siddhant Kedia, Jayant Choudhary, Vraj Shah, Tejas Singh Sodhi, Arnav Adivi
         </Typography>
       </Container>
     </Box>
