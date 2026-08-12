@@ -59,12 +59,17 @@ const Dashboard = () => {
           }),
         ]);
 
+        // Pending applications are not enrolments or memberships, so the
+        // dashboard counts only approved ones.
         setData({
           courses: (enrollmentsResponse.data || [])
+            .filter(enrollment => enrollment.status === 'approved')
             .map(enrollment => enrollment.course)
             .filter(Boolean)
             .slice(0, 3),
-          clubs: (clubsResponse.data || []).slice(0, 3),
+          clubs: (clubsResponse.data || [])
+            .filter(membership => membership.status === 'approved')
+            .slice(0, 3),
           events: (eventsResponse.data || []).slice(0, 3),
           hostel: hostelResponse.data,
           loading: false,

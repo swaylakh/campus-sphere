@@ -212,7 +212,7 @@ class GenderRuleTests(APITestBase):
 
     def test_users_without_a_recorded_gender_are_not_locked_out(self):
         """The field is optional, so accounts predating it must still work."""
-        self.login(self.maintainer)  # created without a gender
+        self.login(self.genderless_student)
         response = self.client.post(
             f'/api/hostels/{self.girls_hostel.id}/assign/',
             {'room_id': self.girls_room.id}, format='json')

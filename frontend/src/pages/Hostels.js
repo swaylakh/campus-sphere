@@ -162,10 +162,11 @@ const Hostels = () => {
   // Check if user is assigned to a hostel
   const isAssigned = (hostelId) => assignedHostel === hostelId;
 
-  // Admins act on behalf of others, so they are never blocked here.
+  // Staff administer hostels; they are never residents. Students may only be
+  // housed in a hostel matching their gender.
   const requiredGender = GENDER_FOR_USER[user?.gender];
   const isEligible = (hostel) =>
-    isAdmin() || !requiredGender || hostel.gender === requiredGender;
+    !isAdmin() && (!requiredGender || hostel.gender === requiredGender);
   
   if (loading) {
     return (

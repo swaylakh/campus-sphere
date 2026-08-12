@@ -335,3 +335,67 @@ class ClubEventPermissionTests(APITestBase):
         payload = dict(self._payload(), name='Another Event')
         self.assertEqual(
             self.client.post('/api/events/', payload, format='json').status_code, 403)
+
+
+class StaffAreNotStudentsTests(APITestBase):
+    """
+    Developers and maintainers administer the campus. They are never enrolled in
+    a course, admitted to a club, or given a hostel room.
+    """
+
+    def test_staff_cannot_apply_for_a_course(self):
+        for staff in (self.maintainer, self.developer):
+            with self.subTest(user=staff.id_no):
+                self.login(staff)
+                response = self.client.post(f'/api/courses/{self.course.course_id}/enroll/')
+                self.assertEqual(response.status_code, 403)
+                self.assertFalse(
+                    Enrollment.objects.filter(user=staff, course=self.course).exists())
+
+    def test_staff_cannot_apply_to_a_club(self):
+        for staff in (self.maintainer, self.developer):
+            with self.subTest(user=staff.id_no):
+                self.login(staff)
+                response = self.client.post(f'/api/clubs/{self.club.name}/join/')
+                self.assertEqual(response.status_code, 403)
+                self.assertFalse(
+                    ClubMembership.objects.filter(user=staff, club=self.club).exists())
+
+    def test_staff_cannot_be_given_a_hostel_room(self):
+        self.login(self.maintainer)
+        response = self.client.post(
+            f'/api/hostels/{self.hostel.id}/assign/',
+            {'room_id': self.room_a.id}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_an_admin_cannot_bulk_enrol_a_staff_account(self):
+        self.login(self.developer)
+        response = self.client.post(
+            f'/api/courses/{self.course.course_id}/bulk_enroll/',
+            {'user_ids': [self.maintainer.id_no, self.student.id_no]}, format='json')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([s['user_id'] for s in response.data['success']],
+                         [self.student.id_no])
+        self.assertEqual([f['user_id'] for f in response.data['failed']],
+                         [self.maintainer.id_no])
+
+    def test_an_admin_cannot_bulk_assign_a_staff_account_a_room(self):
+        self.login(self.developer)
+        response = self.client.post(f'/api/hostels/{self.hostel.id}/bulk_assign/', {
+            'user_ids': [self.maintainer.id_no, self.student.id_no],
+            'room_id': self.room_a.id,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([f['user_id'] for f in response.data['failed']],
+                         [self.maintainer.id_no])
+
+    def test_a_leader_cannot_add_a_staff_account_to_their_club(self):
+        self.login(self.student)  # leader of Coding Club
+        response = self.client.post(
+            f'/api/clubs/{self.club.name}/members/',
+            {'user_id': self.maintainer.id_no}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(
+            ClubMembership.objects.filter(user=self.maintainer, club=self.club).exists())

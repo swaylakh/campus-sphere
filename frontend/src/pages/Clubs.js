@@ -35,9 +35,12 @@ import clubService from '../services/club.service';
 
 const Clubs = () => {
   const { isAdmin } = useAuth();
+  // Staff accounts administer clubs rather than belonging to them.
+  const canApply = !isAdmin();
 
   const [clubs, setClubs] = useState([]);
-  const [joinedClubs, setJoinedClubs] = useState([]);
+  // club name -> 'approved' | 'pending' | 'rejected'
+  const [membership, setMembership] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -62,14 +65,16 @@ const Clubs = () => {
         setClubs(allClubsResponse.data);
         
         // /club-memberships/my_clubs/ returns MEMBERSHIP objects shaped
-        // { id, club: { name, type, ... }, role, joined_date } -- not clubs.
+        // { id, club: { name, ... }, role, joined_date, status } -- not clubs.
         // Reading .name straight off them yielded undefined for every row, so
-        // joinedClubs was always empty: no "Member" chip, and Leave was
-        // unreachable.
-        const joinedClubNames = (myClubsResponse.data || [])
-          .map(membership => membership.club?.name)
-          .filter(Boolean);
-        setJoinedClubs(joinedClubNames);
+        // this map was always empty: no "Member" chip, and Leave was
+        // unreachable. It also has to carry `status`, because a pending
+        // application is not membership.
+        const byClub = {};
+        (myClubsResponse.data || []).forEach(m => {
+          if (m.club?.name) byClub[m.club.name] = m.status;
+        });
+        setMembership(byClub);
       } catch (err) {
         console.error('Error fetching clubs:', err);
         setError('Failed to load clubs. Please try again later.');
@@ -85,8 +90,8 @@ const Clubs = () => {
   const handleJoin = async (clubId) => {
     try {
       await clubService.joinClub(clubId);
-      setJoinedClubs([...joinedClubs, clubId]);
-      setSuccess(`Successfully joined the club.`);
+      setMembership({ ...membership, [clubId]: 'pending' });
+      setSuccess('Application submitted. A club leader will review it.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -106,9 +111,12 @@ const Clubs = () => {
   // Handle club leaving
   const handleLeave = async (clubId) => {
     try {
+      const wasPending = isPending(clubId);
       await clubService.leaveClub(clubId);
-      setJoinedClubs(joinedClubs.filter(id => id !== clubId));
-      setSuccess(`Successfully left the club.`);
+      const next = { ...membership };
+      delete next[clubId];
+      setMembership(next);
+      setSuccess(wasPending ? 'Application withdrawn.' : 'You have left the club.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -169,11 +177,10 @@ const Clubs = () => {
       .some(field => (field || '').toLowerCase().includes(term));
   });
 
-  // Check if user is a member of a club
-  const isMember = (name) => {
-    if (!name) return false;
-    return joinedClubs.some(joined => joined.toLowerCase() === name.toLowerCase());
-  };
+  // Only an approved application makes you a member.
+  const statusOf = (name) => (name ? membership[name] : undefined);
+  const isMember = (name) => statusOf(name) === 'approved';
+  const isPending = (name) => statusOf(name) === 'pending';
   
   if (loading) {
     return (
@@ -277,12 +284,13 @@ const Clubs = () => {
                     </Box>
                     
                     {isMember(clubId) && (
-                      <Chip
-                        label="Member"
-                        color="success"
-                        size="small"
-                        sx={{ mt: 1 }}
-                      />
+                      <Chip label="Member" color="success" size="small" sx={{ mt: 1 }} />
+                    )}
+                    {isPending(clubId) && (
+                      <Chip label="Application pending" color="warning" size="small" sx={{ mt: 1 }} />
+                    )}
+                    {statusOf(clubId) === 'rejected' && (
+                      <Chip label="Application rejected" color="error" size="small" sx={{ mt: 1 }} />
                     )}
                   </CardContent>
                   
@@ -295,7 +303,7 @@ const Clubs = () => {
                       View Details
                     </Button>
                     
-                    {isMember(clubId) ? (
+                    {!canApply ? null : isMember(clubId) ? (
                       <Button
                         size="small"
                         color="error"
@@ -305,6 +313,16 @@ const Clubs = () => {
                       >
                         Leave
                       </Button>
+                    ) : isPending(clubId) ? (
+                      <Button
+                        size="small"
+                        color="warning"
+                        startIcon={<RemoveCircleIcon />}
+                        onClick={() => handleLeave(clubId)}
+                        sx={{ ml: 'auto' }}
+                      >
+                        Withdraw
+                      </Button>
                     ) : (
                       <Button
                         size="small"
@@ -313,7 +331,7 @@ const Clubs = () => {
                         onClick={() => handleJoin(clubId)}
                         sx={{ ml: 'auto' }}
                       >
-                        Join
+                        Apply
                       </Button>
                     )}
                   </CardActions>

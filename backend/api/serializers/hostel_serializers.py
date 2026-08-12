@@ -101,6 +101,9 @@ class OccupancySerializer(serializers.ModelSerializer):
 
         occupant = User.objects.get(id_no=validated_data.pop('occupant_id'))
         room = Room.objects.get(id=validated_data.pop('room_id'))
+        if occupant.is_campus_staff:
+            raise serializers.ValidationError(
+                'Staff accounts are administrative and cannot be given a hostel room.')
         if not room.hostel.accepts(occupant):
             raise serializers.ValidationError(
                 f'{room.hostel.hostel_name} is a '

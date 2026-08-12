@@ -3,13 +3,13 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from ..models import Course, Enrollment, User, ApprovalStatus
+from ..serializers.course_serializers import (
+    CourseSerializer, CourseDetailSerializer, EnrollmentSerializer, CourseWithStudentsSerializer
+)
 
 
 def is_campus_admin(user):
     return getattr(user, 'user_type', None) in ('developer', 'maintainer')
-from ..serializers.course_serializers import (
-    CourseSerializer, CourseDetailSerializer, EnrollmentSerializer, CourseWithStudentsSerializer
-)
 
 
 class IsAdminOrReadOnly(permissions.BasePermission):
@@ -68,6 +68,11 @@ class CourseViewSet(viewsets.ModelViewSet):
         developer can approve it. A previously rejected application may be
         resubmitted.
         """
+        if request.user.is_campus_staff:
+            return Response(
+                {"detail": "Staff accounts are administrative and cannot enrol in courses."},
+                status=status.HTTP_403_FORBIDDEN)
+
         course = self.get_object()
 
         existing = Enrollment.objects.filter(user=request.user, course=course).first()
@@ -146,6 +151,13 @@ class CourseViewSet(viewsets.ModelViewSet):
                 # Check if user exists
                 user = User.objects.get(id_no=user_id)
                 
+                if user.is_campus_staff:
+                    results['failed'].append({
+                        'user_id': user_id,
+                        'reason': 'Staff accounts cannot be enrolled in courses',
+                    })
+                    continue
+
                 # Admin bulk enrolment is itself the approval, so these go
                 # straight to approved rather than sitting in the queue.
                 enrollment, created = Enrollment.objects.get_or_create(

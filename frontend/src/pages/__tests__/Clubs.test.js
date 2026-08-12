@@ -30,13 +30,26 @@ describe('Clubs', () => {
     expect(screen.getByRole('button', { name: /Leave/i })).toBeInTheDocument();
   });
 
-  it('offers Join for clubs the user has not joined', async () => {
+  it('offers Apply for clubs the user has not joined', async () => {
     renderWithProviders(<Clubs />);
 
     await screen.findByText('Coding Club');
     // Coding Club is joined, Music Society is not.
     expect(screen.getAllByText('Member')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /^Join$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Apply$/i })).toBeInTheDocument();
+  });
+
+  it('shows a pending application as pending, not as membership', async () => {
+    // Regression: the list page ignored `status`, so an application awaiting a
+    // decision rendered as "Member" with a Leave button while the detail page
+    // correctly said pending.
+    clubService.getUserClubs.mockResolvedValue({ data: fixtures.myClubsPending });
+    renderWithProviders(<Clubs />);
+
+    expect(await screen.findByText('Application pending')).toBeInTheDocument();
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Withdraw/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Leave$/i })).not.toBeInTheDocument();
   });
 
   it('links to the detail page using the club name', async () => {

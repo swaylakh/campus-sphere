@@ -53,6 +53,11 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         user_id = validated_data.pop('user_id')
         course_id = validated_data.pop('course_id')
         
+        from ..models import User
+        if User.objects.filter(id_no=user_id, user_type__in=User.STAFF_TYPES).exists():
+            raise serializers.ValidationError(
+                "Staff accounts are administrative and cannot enrol in courses.")
+
         # Check if an application already exists
         if Enrollment.objects.filter(user_id=user_id, course_id=course_id).exists():
             raise serializers.ValidationError("User has already applied for this course.")

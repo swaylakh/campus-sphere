@@ -90,6 +90,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return f"{self.name} ({self.id_no})"
     
+    # Developers and maintainers administer the campus; they are not students,
+    # so they are never enrolled in courses, admitted to clubs or given rooms.
+    STAFF_TYPES = ('developer', 'maintainer')
+
+    @property
+    def is_campus_staff(self):
+        return self.user_type in self.STAFF_TYPES
+
     @property
     def branch(self):
         """

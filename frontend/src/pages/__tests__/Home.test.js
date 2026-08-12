@@ -31,6 +31,21 @@ describe('Home dashboard', () => {
     expect(courseService.getAllCourses).not.toHaveBeenCalled();
   });
 
+  it('excludes courses that are only applied for', async () => {
+    renderWithProviders(<Home />);
+
+    expect(await screen.findByText('Data Structures')).toBeInTheDocument();
+    // CS F372 is pending, so it is not one of "My Courses".
+    expect(screen.queryByText('Operating Systems')).not.toBeInTheDocument();
+  });
+
+  it('excludes clubs that are only applied for', async () => {
+    clubService.getUserClubs.mockResolvedValue({ data: fixtures.myClubsPending });
+    renderWithProviders(<Home />);
+
+    expect(await screen.findByText('You are not a member of any clubs.')).toBeInTheDocument();
+  });
+
   it('states accurately when the user has no enrollments', async () => {
     courseService.getAllEnrollments.mockResolvedValue({ data: [] });
     renderWithProviders(<Home />);

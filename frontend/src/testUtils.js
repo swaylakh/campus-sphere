@@ -126,7 +126,15 @@ export const fixtures = {
     {
       id: 1,
       enrollment_date: '2026-01-05T00:00:00Z',
+      status: 'approved',
       course: { course_id: 'CS F211', course_name: 'Data Structures', department: 'CS' },
+    },
+    // A course the student has applied for but is not enrolled in.
+    {
+      id: 2,
+      enrollment_date: '2026-01-06T00:00:00Z',
+      status: 'pending',
+      course: { course_id: 'CS F372', course_name: 'Operating Systems', department: 'CS' },
     },
   ],
 

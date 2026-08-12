@@ -235,6 +235,8 @@ const ClubDetail = () => {
   const hasApplied = membershipStatus === 'pending';
   // Leaders and coordinators run the club; campus admins can too.
   const canManage = isAdmin() || ['leader', 'coordinator'].includes(myRole);
+  // Staff accounts administer clubs rather than belonging to them.
+  const canApply = !isAdmin();
 
   if (loading) {
     return (
@@ -449,7 +451,7 @@ const ClubDetail = () => {
                 Members ({members.length})
               </Typography>
 
-              {isMember ? (
+              {!canApply ? null : isMember ? (
                 <Button
                   variant="outlined"
                   color="error"

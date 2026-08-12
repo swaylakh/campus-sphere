@@ -40,6 +40,11 @@ class ClubMembershipSerializer(serializers.ModelSerializer):
         user_id = validated_data.pop('user_id')
         club_name = validated_data.pop('club_name')
         
+        from ..models import User
+        if User.objects.filter(id_no=user_id, user_type__in=User.STAFF_TYPES).exists():
+            raise serializers.ValidationError(
+                "Staff accounts are administrative and cannot join clubs.")
+
         # Check if an application already exists
         if ClubMembership.objects.filter(user_id=user_id, club__name=club_name).exists():
             raise serializers.ValidationError("User has already applied to this club.")

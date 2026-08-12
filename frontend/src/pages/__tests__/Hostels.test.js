@@ -95,11 +95,16 @@ describe('Hostels', () => {
     expect(buttons).toHaveLength(1);
   });
 
-  it('offers an admin every hostel regardless of gender', async () => {
+  it('never offers a staff account a room', async () => {
+    // Maintainers and developers administer hostels; they are not residents,
+    // and the server rejects the assignment outright.
     hostelService.getMyHostel.mockRejectedValue(notFound());
     renderWithProviders(<Hostels />, { user: ADMIN });
 
-    const buttons = await screen.findAllByRole('button', { name: /Assign Me/i });
-    expect(buttons).toHaveLength(3);
+    await screen.findByText('AH-1');
+    expect(screen.queryByRole('button', { name: /Assign Me/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Move Here/i })).not.toBeInTheDocument();
+    // They still get the administrative action.
+    expect(screen.getByRole('button', { name: /Add Hostel/i })).toBeInTheDocument();
   });
 });

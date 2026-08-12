@@ -99,6 +99,10 @@ class ClubViewSet(viewsets.ModelViewSet):
         if user is None:
             return Response({"detail": "No user with that ID number or email."},
                             status=status.HTTP_404_NOT_FOUND)
+        if user.is_campus_staff:
+            return Response(
+                {"detail": "Staff accounts are administrative and cannot join clubs."},
+                status=status.HTTP_400_BAD_REQUEST)
 
         # A leader adding someone directly is itself the approval.
         membership, created = ClubMembership.objects.get_or_create(
@@ -129,6 +133,11 @@ class ClubViewSet(viewsets.ModelViewSet):
         This creates a PENDING request; the club's leader or coordinator (or a
         campus admin) decides on it. A rejected application may be resubmitted.
         """
+        if request.user.is_campus_staff:
+            return Response(
+                {"detail": "Staff accounts are administrative and cannot join clubs."},
+                status=status.HTTP_403_FORBIDDEN)
+
         club = self.get_object()
 
         existing = ClubMembership.objects.filter(user=request.user, club=club).first()

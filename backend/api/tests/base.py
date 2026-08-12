@@ -44,6 +44,10 @@ class APITestBase(APITestCase):
         cls.female_student = User.objects.create_user(
             id_no='2023A7PS0003G', email='third@campus.edu', name='Student Three',
             password=PASSWORD, gender='female')
+        # Gender is optional, so accounts predating the field must still work.
+        cls.genderless_student = User.objects.create_user(
+            id_no='2023A7PS0004G', email='fourth@campus.edu', name='Student Four',
+            password=PASSWORD)
 
         cls.course = Course.objects.create(course_id='CS F211', course_name='Data Structures')
         cls.other_course = Course.objects.create(course_id='MATH F211', course_name='Mathematics III')

@@ -34,6 +34,8 @@ import courseService from '../services/course.service';
 
 const Courses = () => {
   const { isAdmin } = useAuth();
+  // Staff accounts administer courses rather than taking them.
+  const canApply = !isAdmin();
   const [courses, setCourses] = useState([]);
   // course_id -> 'approved' | 'pending' | 'rejected'
   const [enrollmentStatus, setEnrollmentStatus] = useState({});
@@ -300,7 +302,7 @@ const Courses = () => {
                     View Details
                   </Button>
                   
-                  {isEnrolled(course.course_id) ? (
+                  {!canApply ? null : isEnrolled(course.course_id) ? (
                     <Button
                       size="small"
                       color="error"

@@ -96,6 +96,11 @@ class HostelViewSet(viewsets.ModelViewSet):
             return Response({"detail": "User not found."},
                             status=status.HTTP_404_NOT_FOUND)
 
+        if target.is_campus_staff:
+            return Response(
+                {"detail": "Staff accounts are administrative and cannot be given a hostel room."},
+                status=status.HTTP_400_BAD_REQUEST)
+
         if not hostel.accepts(target):
             return Response(
                 {"detail": f"{hostel.hostel_name} is a "
@@ -212,6 +217,13 @@ class HostelViewSet(viewsets.ModelViewSet):
             try:
                 # Check if user exists
                 user = User.objects.get(id_no=user_id)
+
+                if user.is_campus_staff:
+                    results['failed'].append({
+                        'user_id': user_id,
+                        'reason': 'Staff accounts cannot be given a hostel room',
+                    })
+                    continue
 
                 if not hostel.accepts(user):
                     results['failed'].append({
