@@ -13,7 +13,6 @@ import {
   Chip,
   Paper,
   InputAdornment,
-  IconButton,
   CircularProgress,
   Alert,
   Divider,
@@ -35,7 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import clubService from '../services/club.service';
 
 const Clubs = () => {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
 
   const [clubs, setClubs] = useState([]);
   const [joinedClubs, setJoinedClubs] = useState([]);
@@ -62,11 +61,15 @@ const Clubs = () => {
         // All clubs are returned with { name, type, description }
         setClubs(allClubsResponse.data);
         
-        // Use club.name as the unique identifier, filter out undefined names
-        const joinedClubIds = myClubsResponse.data
-          .map(club => club.name || club.club_name)
-          .filter(name => name !== undefined);  // Add this filter
-        setJoinedClubs(joinedClubIds);
+        // /club-memberships/my_clubs/ returns MEMBERSHIP objects shaped
+        // { id, club: { name, type, ... }, role, joined_date } -- not clubs.
+        // Reading .name straight off them yielded undefined for every row, so
+        // joinedClubs was always empty: no "Member" chip, and Leave was
+        // unreachable.
+        const joinedClubNames = (myClubsResponse.data || [])
+          .map(membership => membership.club?.name)
+          .filter(Boolean);
+        setJoinedClubs(joinedClubNames);
       } catch (err) {
         console.error('Error fetching clubs:', err);
         setError('Failed to load clubs. Please try again later.');
@@ -159,22 +162,17 @@ const Clubs = () => {
     setSearchTerm(e.target.value);
   };
   
-  // Filter clubs based on search term
+  // Filter clubs based on search term. The API returns { name, type, description }.
   const filteredClubs = clubs.filter(club => {
-    const clubName = (club.club_name || club.name || "").toLowerCase();
-    const description = (club.description || "").toLowerCase();
-    const category = (club.category || club.type || "").toLowerCase();
     const term = searchTerm.toLowerCase();
-    return clubName.includes(term) || description.includes(term) || category.includes(term);
+    return [club.name, club.description, club.type]
+      .some(field => (field || '').toLowerCase().includes(term));
   });
-  
+
   // Check if user is a member of a club
-  const isMember = (id) => {
-    if (!id) return false;  // Handle undefined id
-    return joinedClubs
-      .filter(name => name) // Filter out any undefined names
-      .map(name => name.toLowerCase())
-      .includes(id.toLowerCase());
+  const isMember = (name) => {
+    if (!name) return false;
+    return joinedClubs.some(joined => joined.toLowerCase() === name.toLowerCase());
   };
   
   if (loading) {
@@ -244,8 +242,8 @@ const Clubs = () => {
       ) : (
         <Grid container spacing={3}>
           {filteredClubs.map((club) => {
-            // Use the club's name as the identifier (fallback to club_name if available)
-            const clubId = (club.club_name || club.name || "Unknown Club");
+            // The Club primary key is its name.
+            const clubId = club.name;
             return (
               <Grid item xs={12} sm={6} md={4} key={clubId}>
                 <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -269,8 +267,8 @@ const Clubs = () => {
                       <Typography variant="body2" color="text.secondary">
                         Category:
                       </Typography>
-                      <Chip 
-                        label={club.category || club.type || 'General'} 
+                      <Chip
+                        label={club.type || 'General'}
                         size="small" 
                         color="primary" 
                         variant="outlined"

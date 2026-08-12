@@ -16,7 +16,6 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Notifications as NotificationsIcon,
   AccountCircle,
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
@@ -28,19 +27,13 @@ const Header = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   
   const [anchorEl, setAnchorEl] = useState(null);
-  const [notificationAnchorEl, setNotificationAnchorEl] = useState(null);
   const [mobileMenuAnchorEl, setMobileMenuAnchorEl] = useState(null);
-  
+
   const isMenuOpen = Boolean(anchorEl);
-  const isNotificationMenuOpen = Boolean(notificationAnchorEl);
   const isMobileMenuOpen = Boolean(mobileMenuAnchorEl);
   
   const handleProfileMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);
-  };
-  
-  const handleNotificationMenuOpen = (event) => {
-    setNotificationAnchorEl(event.currentTarget);
   };
   
   const handleMobileMenuOpen = (event) => {
@@ -49,7 +42,6 @@ const Header = () => {
   
   const handleMenuClose = () => {
     setAnchorEl(null);
-    setNotificationAnchorEl(null);
     setMobileMenuAnchorEl(null);
   };
   
@@ -75,20 +67,6 @@ const Header = () => {
     </Menu>
   );
   
-  const renderNotificationMenu = (
-    <Menu
-      anchorEl={notificationAnchorEl}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-      open={isNotificationMenuOpen}
-      onClose={handleMenuClose}
-    >
-      <MenuItem>
-        <Typography variant="body2">No new notifications</Typography>
-      </MenuItem>
-    </Menu>
-  );
-  
   const renderMobileMenu = (
     <Menu
       anchorEl={mobileMenuAnchorEl}
@@ -99,12 +77,6 @@ const Header = () => {
     >
       {user ? (
         <>
-          <MenuItem onClick={handleNotificationMenuOpen}>
-            <IconButton color="inherit" size="large">
-              <NotificationsIcon />
-            </IconButton>
-            <Typography>Notifications</Typography>
-          </MenuItem>
           <MenuItem onClick={() => { navigate('/profile'); handleMenuClose(); }}>
             <IconButton color="inherit" size="large">
               <AccountCircle />
@@ -163,13 +135,6 @@ const Header = () => {
               <>
                 <IconButton
                   size="large"
-                  color="inherit"
-                  onClick={handleNotificationMenuOpen}
-                >
-                  <NotificationsIcon />
-                </IconButton>
-                <IconButton
-                  size="large"
                   edge="end"
                   onClick={handleProfileMenuOpen}
                   color="inherit"
@@ -203,7 +168,6 @@ const Header = () => {
         )}
       </Toolbar>
       {renderMenu}
-      {renderNotificationMenu}
       {renderMobileMenu}
     </AppBar>
   );

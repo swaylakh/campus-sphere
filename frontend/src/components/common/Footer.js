@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Container, Link } from '@mui/material';
 
 const Footer = () => {
@@ -19,18 +20,21 @@ const Footer = () => {
         <Typography variant="body1" color="text.secondary" align="center">
           &copy; {new Date().getFullYear()} Campus Sphere - Connect with your campus
         </Typography>
+        {/* Only routes that actually exist. The former About / Privacy Policy /
+            Terms of Service links all rendered the 404 page, and used raw hrefs
+            that forced a full page reload. */}
         <Typography variant="body2" color="text.secondary" align="center">
-          <Link color="inherit" href="/">
+          <Link color="inherit" component={RouterLink} to="/">
             Home
           </Link>{' | '}
-          <Link color="inherit" href="/about">
-            About
+          <Link color="inherit" component={RouterLink} to="/courses">
+            Courses
           </Link>{' | '}
-          <Link color="inherit" href="/privacy">
-            Privacy Policy
+          <Link color="inherit" component={RouterLink} to="/clubs">
+            Clubs
           </Link>{' | '}
-          <Link color="inherit" href="/terms">
-            Terms of Service
+          <Link color="inherit" component={RouterLink} to="/events">
+            Events
           </Link>
         </Typography>
         <Typography 

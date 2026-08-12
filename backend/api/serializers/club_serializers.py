@@ -52,13 +52,17 @@ class ClubDetailSerializer(serializers.ModelSerializer):
     Detailed club serializer with member information
     """
     memberships = serializers.SerializerMethodField()
-    
+    members_count = serializers.SerializerMethodField()
+
     class Meta:
         model = Club
-        fields = ['name', 'type', 'description', 'memberships']
-    
+        fields = ['name', 'type', 'description', 'members_count', 'memberships']
+
+    def get_members_count(self, obj):
+        return obj.members.count()
+
     def get_memberships(self, obj):
-        memberships = ClubMembership.objects.filter(club=obj)
+        memberships = ClubMembership.objects.select_related('user', 'club').filter(club=obj)
         return ClubMembershipSerializer(memberships, many=True).data
 
 

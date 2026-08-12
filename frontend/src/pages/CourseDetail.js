@@ -5,7 +5,6 @@ import {
   Typography,
   Box,
   Paper,
-  Grid,
   Button,
   Chip,
   Avatar,
@@ -28,7 +27,6 @@ import {
 } from '@mui/material';
 import {
   School as SchoolIcon,
-  Person as PersonIcon,
   ArrowBack as ArrowBackIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -43,7 +41,7 @@ import userService from '../services/user.service';
 const CourseDetail = () => {
   const { courseId } = useParams();
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   
   const [course, setCourse] = useState(null);
   const [students, setStudents] = useState([]);
@@ -116,6 +114,7 @@ const CourseDetail = () => {
       
       fetchUsers();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBulkEnrollDialog]);
 
   // Fetch enrolled users for bulk unenrollment
@@ -123,6 +122,7 @@ const CourseDetail = () => {
     if (openBulkUnenrollDialog && isAdmin() && students.length > 0) {
       setEnrolledUsers(students);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBulkUnenrollDialog, students]);
   
   // Handle course enrollment

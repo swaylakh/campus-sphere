@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Container,
   Typography,
   Box,
   Paper,
-  Grid,
   Button,
   Chip,
   Avatar,
@@ -24,8 +23,6 @@ import {
   TextField,
 } from '@mui/material';
 import {
-  Groups as GroupsIcon,
-  Person as PersonIcon,
   ArrowBack as ArrowBackIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -36,188 +33,147 @@ import { useAuth } from '../context/AuthContext';
 import clubService from '../services/club.service';
 
 const ClubDetail = () => {
-  const { clubId } = useParams();
+  // The route is /clubs/:clubName -- the Club primary key is its name.
+  const { clubName } = useParams();
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
-  
+  const { isAdmin } = useAuth();
+
   const [club, setClub] = useState(null);
   const [members, setMembers] = useState([]);
   const [isMember, setIsMember] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  
+
   // Dialog states
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [openAddMemberDialog, setOpenAddMemberDialog] = useState(false);
   const [newMember, setNewMember] = useState('');
-  const [editedClub, setEditedClub] = useState({
-    club_name: '',
-    description: '',
-    category: '',
-    faculty_advisor: '',
-  });
-  
-  // Fetch club data
+  const [editedClub, setEditedClub] = useState({ type: '', description: '' });
+
+  const flashSuccess = (message) => {
+    setSuccess(message);
+    setTimeout(() => setSuccess(null), 3000);
+  };
+
+  const flashError = (message) => {
+    setError(message);
+    setTimeout(() => setError(null), 4000);
+  };
+
+  // ClubDetailSerializer returns `memberships`, each with a nested `user`.
+  const extractMembers = (clubData) =>
+    (clubData?.memberships || []).map((membership) => ({
+      membershipId: membership.id,
+      role: membership.role,
+      joinedDate: membership.joined_date,
+      ...membership.user,
+    }));
+
+  const loadClub = useCallback(async () => {
+    const [clubResponse, myClubsResponse] = await Promise.all([
+      clubService.getClubByName(clubName),
+      clubService.getUserClubs(),
+    ]);
+
+    setClub(clubResponse.data);
+    setMembers(extractMembers(clubResponse.data));
+
+    // /club-memberships/my_clubs/ returns membership objects, not clubs.
+    const joined = (myClubsResponse.data || []).map((m) => m.club?.name);
+    setIsMember(joined.some((name) => name?.toLowerCase() === clubName.toLowerCase()));
+
+    setEditedClub({
+      type: clubResponse.data.type || '',
+      description: clubResponse.data.description || '',
+    });
+  }, [clubName]);
+
   useEffect(() => {
+    let active = true;
     const fetchData = async () => {
       try {
-        const [clubResponse, membersResponse, myClubsResponse] = await Promise.all([
-          clubService.getClubById(clubId),
-          clubService.getClubMembers(clubId),
-          clubService.getMyClubs(),
-        ]);
-        
-        setClub(clubResponse.data);
-        setMembers(membersResponse.data.members || []);
-        
-        // Check if current user is a member
-        const userClubs = myClubsResponse.data.map(c => c.club_id);
-        setIsMember(userClubs.includes(parseInt(clubId)));
-        
-        // Setup edit form with current data
-        setEditedClub({
-          club_name: clubResponse.data.club_name,
-          description: clubResponse.data.description || '',
-          category: clubResponse.data.category || '',
-          faculty_advisor: clubResponse.data.faculty_advisor || '',
-        });
+        await loadClub();
       } catch (err) {
-        console.error('Error fetching club details:', err);
-        setError('Failed to load club details. Please try again later.');
+        if (active) {
+          console.error('Error fetching club details:', err);
+          setError('Failed to load club details. Please try again later.');
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    
     fetchData();
-  }, [clubId]);
-  
-  // Handle club joining
+    return () => {
+      active = false;
+    };
+  }, [loadClub]);
+
+  const refreshMembers = async () => {
+    const response = await clubService.getClubByName(clubName);
+    setClub(response.data);
+    setMembers(extractMembers(response.data));
+  };
+
   const handleJoin = async () => {
     try {
-      await clubService.joinClub(clubId);
+      await clubService.joinClub(clubName);
       setIsMember(true);
-      
-      // Refresh members list
-      const membersResponse = await clubService.getClubMembers(clubId);
-      setMembers(membersResponse.data.members || []);
-      
-      setSuccess('Successfully joined the club.');
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      await refreshMembers();
+      flashSuccess('Successfully joined the club.');
     } catch (err) {
       console.error('Join failed:', err);
-      setError(err.response?.data?.detail || 'Failed to join the club. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to join the club. Please try again.');
     }
   };
-  
-  // Handle club leaving
+
   const handleLeave = async () => {
     try {
-      await clubService.leaveClub(clubId);
+      await clubService.leaveClub(clubName);
       setIsMember(false);
-      
-      // Refresh members list
-      const membersResponse = await clubService.getClubMembers(clubId);
-      setMembers(membersResponse.data.members || []);
-      
-      setSuccess('Successfully left the club.');
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      await refreshMembers();
+      flashSuccess('Successfully left the club.');
     } catch (err) {
       console.error('Leave failed:', err);
-      setError(err.response?.data?.detail || 'Failed to leave the club. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to leave the club. Please try again.');
     }
   };
-  
-  // Handle club update (admin only)
+
   const handleUpdateClub = async () => {
     try {
-      await clubService.updateClub(clubId, editedClub);
-      
-      // Refresh club data
-      const clubResponse = await clubService.getClubById(clubId);
-      setClub(clubResponse.data);
-      
-      setSuccess('Club updated successfully.');
+      await clubService.updateClub(clubName, editedClub);
+      await refreshMembers();
       setOpenEditDialog(false);
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      flashSuccess('Club updated successfully.');
     } catch (err) {
       console.error('Club update failed:', err);
-      setError(err.response?.data?.detail || 'Failed to update club. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to update club. Please try again.');
     }
   };
-  
-  // Handle club deletion (admin only)
+
   const handleDeleteClub = async () => {
     try {
-      await clubService.deleteClub(clubId);
+      await clubService.deleteClub(clubName);
       setSuccess('Club deleted successfully.');
-      
-      // Redirect to clubs list after deletion
-      setTimeout(() => {
-        navigate('/clubs');
-      }, 1500);
+      setTimeout(() => navigate('/clubs'), 1200);
     } catch (err) {
       console.error('Club deletion failed:', err);
-      setError(err.response?.data?.detail || 'Failed to delete club. Please try again.');
       setOpenDeleteDialog(false);
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to delete club. Please try again.');
     }
   };
-  
-  // Handle adding a member (admin only)
+
   const handleAddMember = async () => {
     try {
-      await clubService.addMember(clubId, newMember);
-      // Refresh members list
-      const membersResponse = await clubService.getClubMembers(clubId);
-      setMembers(membersResponse.data.members || []);
-      setSuccess('Member added successfully.');
+      await clubService.addMember(clubName, newMember.trim());
+      await refreshMembers();
       setNewMember('');
       setOpenAddMemberDialog(false);
-      
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      flashSuccess('Member added successfully.');
     } catch (err) {
       console.error('Failed to add member:', err.response?.data || err);
-      setError(err.response?.data?.detail || 'Failed to add member.');
-      
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to add member.');
     }
   };
 
@@ -228,14 +184,19 @@ const ClubDetail = () => {
       </Box>
     );
   }
-  
-  if (!club && !loading) {
+
+  if (!club) {
     return (
       <Container maxWidth="md">
         <Paper sx={{ p: 4, textAlign: 'center', mt: 4 }}>
           <Typography variant="h5" gutterBottom>
             Club not found
           </Typography>
+          {error && (
+            <Alert severity="error" sx={{ mt: 2, textAlign: 'left' }}>
+              {error}
+            </Alert>
+          )}
           <Button
             startIcon={<ArrowBackIcon />}
             variant="contained"
@@ -248,7 +209,7 @@ const ClubDetail = () => {
       </Container>
     );
   }
-  
+
   return (
     <Container maxWidth="md">
       <Box sx={{ mb: 4 }}>
@@ -259,56 +220,49 @@ const ClubDetail = () => {
         >
           Back to Clubs
         </Button>
-        
+
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {error}
           </Alert>
         )}
-        
+
         {success && (
           <Alert severity="success" sx={{ mb: 2 }}>
             {success}
           </Alert>
         )}
-        
+
         <Paper sx={{ p: 3, borderRadius: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
             <Box>
               <Typography variant="h4" component="h1" gutterBottom>
-                {club.club_name}
+                {club.name}
               </Typography>
-              
-              {club.category && (
-                <Chip 
-                  label={club.category} 
-                  color="primary" 
+
+              {club.type && (
+                <Chip
+                  label={club.type}
+                  color="primary"
                   variant="outlined"
                   sx={{ mb: 2 }}
                 />
               )}
-              
+
               <Typography variant="body1" paragraph>
-                {club.description}
+                {club.description || 'No description provided.'}
               </Typography>
-              
-              <Box sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
-                <PersonIcon sx={{ mr: 1 }} />
-                <Typography variant="body1">
-                  Faculty Advisor: {club.faculty_advisor}
-                </Typography>
-              </Box>
-              
+
               {isMember && (
                 <Chip
                   label="You are a member of this club"
                   color="success"
                   variant="outlined"
-                  sx={{ mt: 2 }}
+                  sx={{ mt: 1 }}
                 />
               )}
             </Box>
-            
+
             <Box>
               {isAdmin() && (
                 <>
@@ -342,15 +296,15 @@ const ClubDetail = () => {
               )}
             </Box>
           </Box>
-          
+
           <Divider sx={{ my: 2 }} />
-          
+
           <Box sx={{ mt: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" component="h2">
                 Members ({members.length})
               </Typography>
-              
+
               {isMember ? (
                 <Button
                   variant="outlined"
@@ -373,7 +327,7 @@ const ClubDetail = () => {
                 </Button>
               )}
             </Box>
-            
+
             {members.length === 0 ? (
               <Typography variant="body1" color="text.secondary" sx={{ py: 2 }}>
                 No members in this club yet.
@@ -381,11 +335,18 @@ const ClubDetail = () => {
             ) : (
               <List>
                 {members.map((member) => (
-                  <React.Fragment key={member.id_no}>
-                    <ListItem alignItems="flex-start">
+                  <React.Fragment key={member.membershipId}>
+                    <ListItem
+                      alignItems="flex-start"
+                      secondaryAction={
+                        member.role && member.role !== 'member' ? (
+                          <Chip label={member.role} size="small" color="primary" />
+                        ) : null
+                      }
+                    >
                       <ListItemAvatar>
                         <Avatar>
-                          {member.name.charAt(0).toUpperCase()}
+                          {(member.name || '?').charAt(0).toUpperCase()}
                         </Avatar>
                       </ListItemAvatar>
                       <ListItemText
@@ -412,24 +373,26 @@ const ClubDetail = () => {
           </Box>
         </Paper>
       </Box>
-      
+
       {/* Edit Club Dialog (Admin Only) */}
-      <Dialog open={openEditDialog} onClose={() => setOpenEditDialog(false)}>
-        <DialogTitle>Edit Club</DialogTitle>
+      <Dialog open={openEditDialog} onClose={() => setOpenEditDialog(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit {club.name}</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
-            Update the club details:
+            Update the club details. The club name is its identifier and cannot be
+            changed here.
           </DialogContentText>
           <TextField
             autoFocus
             margin="dense"
-            id="club_name"
-            label="Club Name"
+            id="type"
+            label="Type"
+            placeholder="Technical, Cultural, Sports..."
             type="text"
             fullWidth
             variant="outlined"
-            value={editedClub.club_name}
-            onChange={(e) => setEditedClub({ ...editedClub, club_name: e.target.value })}
+            value={editedClub.type}
+            onChange={(e) => setEditedClub({ ...editedClub, type: e.target.value })}
             sx={{ mb: 2 }}
           />
           <TextField
@@ -443,45 +406,23 @@ const ClubDetail = () => {
             variant="outlined"
             value={editedClub.description}
             onChange={(e) => setEditedClub({ ...editedClub, description: e.target.value })}
-            sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            id="category"
-            label="Category"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={editedClub.category}
-            onChange={(e) => setEditedClub({ ...editedClub, category: e.target.value })}
-            sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            id="faculty_advisor"
-            label="Faculty Advisor"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={editedClub.faculty_advisor}
-            onChange={(e) => setEditedClub({ ...editedClub, faculty_advisor: e.target.value })}
           />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenEditDialog(false)} color="primary">
             Cancel
           </Button>
-          <Button 
-            onClick={handleUpdateClub} 
+          <Button
+            onClick={handleUpdateClub}
             color="primary"
             variant="contained"
-            disabled={!editedClub.club_name || !editedClub.description}
+            disabled={!editedClub.type}
           >
             Update
           </Button>
         </DialogActions>
       </Dialog>
-      
+
       {/* Delete Club Dialog (Admin Only) */}
       <Dialog
         open={openDeleteDialog}
@@ -502,13 +443,13 @@ const ClubDetail = () => {
           </Button>
         </DialogActions>
       </Dialog>
-      
+
       {/* Add Member Dialog */}
       <Dialog open={openAddMemberDialog} onClose={() => setOpenAddMemberDialog(false)}>
         <DialogTitle>Add Member to Club</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
-            Enter the user identifier (ID or email) you wish to add to this club:
+            Enter the user identifier (ID number or email) you wish to add to this club:
           </DialogContentText>
           <TextField
             autoFocus
@@ -526,11 +467,11 @@ const ClubDetail = () => {
           <Button onClick={() => setOpenAddMemberDialog(false)} color="primary">
             Cancel
           </Button>
-          <Button 
-            onClick={handleAddMember} 
+          <Button
+            onClick={handleAddMember}
             color="primary"
             variant="contained"
-            disabled={!newMember}
+            disabled={!newMember.trim()}
           >
             Add Member
           </Button>

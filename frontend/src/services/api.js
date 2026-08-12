@@ -25,7 +25,14 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    
+
+    // error.response is undefined for network-level failures (server down,
+    // CORS, timeout). Reading .status unguarded threw inside the interceptor
+    // and masked the real error with "Cannot read properties of undefined".
+    if (!error.response || !originalRequest) {
+      return Promise.reject(error);
+    }
+
     // If error is 401 and not a retry, attempt to refresh token
     if (error.response.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;

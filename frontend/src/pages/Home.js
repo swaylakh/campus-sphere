@@ -15,15 +15,15 @@ import {
 } from '@mui/material';
 import {
   Event as EventIcon,
-  PersonAdd as PersonAddIcon,
-  Message as MessageIcon,
   School as SchoolIcon,
   Groups as GroupsIcon,
+  Home as HomeIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import courseService from '../services/course.service';
 import clubService from '../services/club.service';
 import eventService from '../services/event.service';
+import hostelService from '../services/hostel.service';
 import logoImage from '../assets/image.png';  // Adjust path to where your image is located
 
 // Dashboard component
@@ -33,27 +33,40 @@ const Dashboard = () => {
     courses: [],
     clubs: [],
     events: [],
+    hostel: null,
     loading: true,
   });
-  
+
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        // Fetch data in parallel
+        // Fetch data in parallel. Enrollments are scoped to the requesting user
+        // by the backend -- this card used to call getAllCourses() and show the
+        // entire catalogue under the heading "My Courses".
         const [
-          coursesResponse,
+          enrollmentsResponse,
           clubsResponse,
           eventsResponse,
+          hostelResponse,
         ] = await Promise.all([
-          courseService.getAllCourses(),
+          courseService.getAllEnrollments(),
           clubService.getUserClubs(),
-          eventService.getAllEvents({ from_date: new Date().toISOString() }),
+          eventService.getAllEvents(),
+          hostelService.getMyHostel().catch(err => {
+            // 404 simply means the student has no room yet.
+            if (err.response?.status === 404) return { data: null };
+            throw err;
+          }),
         ]);
-        
+
         setData({
-          courses: coursesResponse.data.slice(0, 3),
-          clubs: clubsResponse.data.slice(0, 3),
-          events: eventsResponse.data.slice(0, 3),
+          courses: (enrollmentsResponse.data || [])
+            .map(enrollment => enrollment.course)
+            .filter(Boolean)
+            .slice(0, 3),
+          clubs: (clubsResponse.data || []).slice(0, 3),
+          events: (eventsResponse.data || []).slice(0, 3),
+          hostel: hostelResponse.data,
           loading: false,
         });
       } catch (error) {
@@ -61,7 +74,7 @@ const Dashboard = () => {
         setData(prev => ({ ...prev, loading: false }));
       }
     };
-    
+
     fetchDashboardData();
   }, []);
   
@@ -154,7 +167,7 @@ const Dashboard = () => {
                     {event.name}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" gutterBottom>
-                    {new Date(event.date_time).toLocaleString()} | {event.club_name}
+                    {new Date(event.date_time).toLocaleString()} | {event.club_name || event.club}
                   </Typography>
                   <Typography variant="body2" noWrap>
                     {event.location}
@@ -254,14 +267,58 @@ const Dashboard = () => {
             )}
           </CardContent>
           <CardActions>
-            <Button 
-              size="small" 
-              component={RouterLink} 
+            <Button
+              size="small"
+              component={RouterLink}
               to="/clubs"
               endIcon={<GroupsIcon />}
               sx={{ color: '#8B0000' }}
             >
               View All Clubs
+            </Button>
+          </CardActions>
+        </Card>
+      </Grid>
+
+      {/* My Hostel */}
+      <Grid item xs={12} md={6}>
+        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <CardContent sx={{ flexGrow: 1 }}>
+            <Box display="flex" alignItems="center" mb={2}>
+              <HomeIcon sx={{ mr: 1, color: '#8B0000' }} />
+              <Typography variant="h6" component="h2">
+                My Hostel
+              </Typography>
+            </Box>
+            <Divider sx={{ mb: 2 }} />
+
+            {data.hostel ? (
+              <Box>
+                <Typography variant="subtitle1" component="h3">
+                  {data.hostel.hostel_name}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Room {data.hostel.room_number} | {data.hostel.location}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Warden: {data.hostel.warden}
+                </Typography>
+              </Box>
+            ) : (
+              <Typography variant="body1" color="text.secondary">
+                You are not assigned to a hostel room.
+              </Typography>
+            )}
+          </CardContent>
+          <CardActions>
+            <Button
+              size="small"
+              component={RouterLink}
+              to="/hostels"
+              endIcon={<HomeIcon />}
+              sx={{ color: '#8B0000' }}
+            >
+              View All Hostels
             </Button>
           </CardActions>
         </Card>

@@ -7,6 +7,8 @@ import { useAuth } from './context/AuthContext.js';
 import Header from './components/common/Header.js';
 import Footer from './components/common/Footer.js';
 import Navbar from './components/common/Navbar.js';
+import ProtectedRoute from './components/common/ProtectedRoute.js';
+import ErrorBoundary from './components/common/ErrorBoundary.js';
 
 // Pages
 import Home from './pages/Home.js';
@@ -25,42 +27,6 @@ import ClubDetail from './pages/ClubDetail.js';
 import Events from './pages/Events.js';
 import EventDetail from './pages/EventDetail.js';
 
-console.log({
-  Header,
-  Footer,
-  Navbar,
-  Home,
-  Login,
-  Register,
-  Profile,
-  NotFound,
-  Courses,
-  CourseDetail,
-  Hostels,
-  HostelDetail,
-  Clubs,
-  ClubDetail,
-  Events,
-  EventDetail,
-});
-
-// Protected Route Component
-const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
-  
-  // Show nothing while authentication status is being checked
-  if (loading) {
-    return null;
-  }
-  
-  // Redirect to login if not authenticated
-  if (!user) {
-    return <Navigate to="/login" />;
-  }
-  
-  return children;
-};
-
 function App() {
   const { user } = useAuth();
   
@@ -71,6 +37,7 @@ function App() {
       {user && <Navbar />}
       
       <Box component="main" sx={{ flexGrow: 1, py: 3, px: { xs: 2, md: 4 } }}>
+        <ErrorBoundary>
         <Routes>
           {/* Public Routes */}
           <Route path="/login" element={!user ? <Login /> : <Navigate to="/" />} />
@@ -141,6 +108,7 @@ function App() {
           {/* Not Found Route */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </ErrorBoundary>
       </Box>
       
       <Footer />

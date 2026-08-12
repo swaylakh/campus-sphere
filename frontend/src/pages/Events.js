@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Typography, Box, Paper, TextField, Button, Grid, Card, CardContent, 
-  CardActions, Divider, Chip, Alert, Dialog, DialogTitle, DialogContent, 
-  DialogContentText, DialogActions, InputAdornment } from '@mui/material';
+import { Container, Typography, Box, Paper, TextField, Button, Grid, Card, CardContent,
+  CardActions, Divider, Chip, Alert, Dialog, DialogTitle, DialogContent,
+  DialogContentText, DialogActions, InputAdornment, FormControlLabel,
+  Switch } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { 
   Add as AddIcon, 
@@ -15,13 +16,15 @@ import eventService from '../services/event.service';
 import clubService from '../services/club.service';
 
 const Events = () => {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [events, setEvents] = useState([]);
   const [clubs, setClubs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  // The API returns only future events unless include_past is requested.
+  const [includePast, setIncludePast] = useState(false);
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [newEvent, setNewEvent] = useState({
     name: '',
@@ -37,12 +40,9 @@ const Events = () => {
     const fetchData = async () => {
       try {
         const [eventsResponse, clubsResponse] = await Promise.all([
-          eventService.getAllEvents(),
+          eventService.getAllEvents({ include_past: includePast }),
           clubService.getAllClubs(),
         ]);
-        
-        console.log('Events data:', eventsResponse.data);
-        console.log('Clubs data:', clubsResponse.data);
         
         setEvents(eventsResponse.data);
         setClubs(clubsResponse.data);
@@ -55,8 +55,9 @@ const Events = () => {
     };
     
     fetchData();
-  }, []);
-  
+  }, [includePast]);
+
+
   // Handle event creation (admin only)
   const handleCreateEvent = async () => {
     try {
@@ -81,11 +82,9 @@ const Events = () => {
         club: newEvent.club_id
       };
       
-      console.log('Sending event data:', eventData);  // Add this for debugging
-      
       await eventService.createEvent(eventData);
       // Refresh events list
-      const response = await eventService.getAllEvents();
+      const response = await eventService.getAllEvents({ include_past: includePast });
       setEvents(response.data);
       
       setSuccess('Event created successfully!');
@@ -143,12 +142,9 @@ const Events = () => {
     return eventName.includes(term) || eventLocation.includes(term) || eventDescription.includes(term);
   });
 
-  // Get club name by ID
-  const getClubName = (clubId) => {
-    if (!clubId) return 'Unknown Club';
-    const club = clubs.find(club => club.name === clubId);
-    return club ? club.name : 'Unknown Club';
-  };
+  // The Event serializer already exposes `club_name`; `club` is the club's name
+  // (its primary key), so the old lookup-by-id was a tautology.
+  const getClubName = (event) => event.club_name || event.club || 'Unknown Club';
   
   return (
     <Container maxWidth="lg">
@@ -190,16 +186,28 @@ const Events = () => {
             }}
           />
           
-          {isAdmin() && (
-            <Button
-              variant="contained"
-              color="primary"
-              startIcon={<AddIcon />}
-              onClick={() => setOpenAddDialog(true)}
-            >
-              Add Event
-            </Button>
-          )}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={includePast}
+                  onChange={(e) => setIncludePast(e.target.checked)}
+                />
+              }
+              label="Include past events"
+            />
+
+            {isAdmin() && (
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<AddIcon />}
+                onClick={() => setOpenAddDialog(true)}
+              >
+                Add Event
+              </Button>
+            )}
+          </Box>
         </Box>
       </Paper>
       
@@ -256,7 +264,7 @@ const Events = () => {
                       Organized by:
                     </Typography>
                     <Chip 
-                      label={getClubName(event.club)} 
+                      label={getClubName(event)}
                       size="small" 
                       color="primary" 
                       variant="outlined"
@@ -264,6 +272,19 @@ const Events = () => {
                     />
                   </Box>
                 </CardContent>
+
+                <CardActions>
+                  <Button
+                    size="small"
+                    component={RouterLink}
+                    to={`/events/${event.id}`}
+                  >
+                    View Details
+                  </Button>
+                  {event.is_past && (
+                    <Chip label="Past" size="small" sx={{ ml: 'auto' }} />
+                  )}
+                </CardActions>
               </Card>
             </Grid>
           ))}

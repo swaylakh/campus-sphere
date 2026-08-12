@@ -130,12 +130,9 @@ const Login = () => {
             {loading ? <CircularProgress size={24} /> : 'Login'}
           </Button>
           
-          <Grid container>
-            <Grid item xs>
-              <Link component={RouterLink} to="#" variant="body2">
-                Forgot password?
-              </Link>
-            </Grid>
+          {/* No password-reset flow exists (the project has no email backend),
+              so the former "Forgot password?" link went nowhere. */}
+          <Grid container justifyContent="flex-end">
             <Grid item>
               <Link component={RouterLink} to="/register" variant="body2">
                 {"Don't have an account? Sign Up"}

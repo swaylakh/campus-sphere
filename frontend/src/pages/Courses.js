@@ -13,7 +13,6 @@ import {
   Chip,
   Paper,
   InputAdornment,
-  IconButton,
   CircularProgress,
   Alert,
   Divider,
@@ -34,7 +33,7 @@ import { useAuth } from '../context/AuthContext';
 import courseService from '../services/course.service';
 
 const Courses = () => {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [courses, setCourses] = useState([]);
   const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -148,12 +147,14 @@ const Courses = () => {
     setSearchTerm(e.target.value);
   };
   
-  // Filter courses based on search term
-  const filteredCourses = courses.filter(course => 
-    course.course_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.course_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.department.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter courses based on search term. Fields are guarded because department
+  // is derived on save and can be blank for oddly-formatted course IDs -- an
+  // unguarded toLowerCase() here crashed the whole page render.
+  const filteredCourses = courses.filter(course => {
+    const term = searchTerm.toLowerCase();
+    return [course.course_id, course.course_name, course.department]
+      .some(field => (field || '').toLowerCase().includes(term));
+  });
   
   // Check if user is enrolled in a course
   const isEnrolled = (courseId) => {

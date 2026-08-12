@@ -22,9 +22,12 @@ const clubService = {
     return api.post('/clubs/', clubData);
   },
 
-  // Update club (admin only)
+  // Update club (club leaders and admins). PATCH rather than PUT so callers can
+  // send only the fields they changed -- `name` is the primary key, and a PUT
+  // that omitted it would fail validation while one that renamed it would
+  // insert a second club row.
   updateClub: async (name, clubData) => {
-    return api.put(`/clubs/${name}/`, clubData);
+    return api.patch(`/clubs/${name}/`, clubData);
   },
 
   // Delete club (admin only)

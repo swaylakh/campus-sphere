@@ -50,6 +50,7 @@ export const AuthProvider = ({ children }) => {
     };
     
     checkAuth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
   // Fetch user data
@@ -140,10 +141,24 @@ export const AuthProvider = ({ children }) => {
   };
   
   // Logout function
-  const logout = () => {
+  const logout = async () => {
+    const refreshToken = localStorage.getItem('refreshToken');
+
+    // Clear local state first so the UI logs out even if the network call
+    // fails; then ask the server to blacklist the refresh token so it cannot
+    // be exchanged for new access tokens afterwards.
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     setUser(null);
+
+    if (refreshToken) {
+      try {
+        await api.post('/auth/logout/', { refresh: refreshToken });
+      } catch (err) {
+        // An already-expired or already-blacklisted token is not a problem.
+        console.warn('Could not revoke refresh token:', err.response?.data || err.message);
+      }
+    }
   };
   
   // Update user profile

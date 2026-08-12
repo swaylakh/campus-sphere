@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Container,
   Typography,
   Box,
   Paper,
-  Grid,
   Button,
   Chip,
   Avatar,
@@ -30,7 +29,6 @@ import {
 } from '@mui/material';
 import {
   Home as HomeIcon,
-  Person as PersonIcon,
   ArrowBack as ArrowBackIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -45,7 +43,7 @@ import userService from '../services/user.service';
 const HostelDetail = () => {
   const { hostelId } = useParams();
   const navigate = useNavigate();
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   
   const [hostel, setHostel] = useState(null);
   const [residents, setResidents] = useState([]);
@@ -60,7 +58,6 @@ const HostelDetail = () => {
   const [editedHostel, setEditedHostel] = useState({
     hostel_name: '',
     location: '',
-    total_rooms: 0,
     warden: '',
   });
   const [openBulkAssignDialog, setOpenBulkAssignDialog] = useState(false);
@@ -76,6 +73,39 @@ const HostelDetail = () => {
   });
   const [roomCreationLoading, setRoomCreationLoading] = useState(false);
   
+  // /hostels/{id}/residents/ returns a plain array. One refresh path used to
+  // read `.data.residents` while the initial load treated `.data` as an array,
+  // so residents silently emptied after every assign/unassign.
+  const normaliseResidents = (payload) =>
+    (Array.isArray(payload) ? payload : payload?.residents || [])
+      .filter(Boolean)
+      .map(resident => ({
+        id_no: resident.id_no || resident.user_id || 'unknown',
+        name: resident.name || 'Unknown User',
+        email: resident.email || '',
+        room_number: resident.room_number || 'Not specified',
+      }));
+
+  const refreshResidents = async () => {
+    const response = await hostelService.getHostelResidents(hostelId);
+    setResidents(normaliseResidents(response.data));
+  };
+
+  // Whether the current user lives in THIS hostel. Previously initialised to
+  // false and never fetched, so the "Leave Hostel" branch was unreachable.
+  const refreshAssignment = async () => {
+    try {
+      const response = await hostelService.getMyHostel();
+      setIsAssigned(String(response.data?.id) === String(hostelId));
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setIsAssigned(false);
+        return;
+      }
+      throw err;
+    }
+  };
+
   // Fetch hostel data
   useEffect(() => {
     const fetchData = async () => {
@@ -84,30 +114,18 @@ const HostelDetail = () => {
           hostelService.getHostelById(hostelId),
           hostelService.getHostelResidents(hostelId),
         ]);
-    
+
         setHostel(hostelResponse.data);
-        
-        // Ensure residents data is properly formatted
-        const validResidents = (residentsResponse.data || [])
-          .filter(resident => resident) // Remove null/undefined entries
-          .map(resident => ({
-            // Ensure all required fields exist
-            id_no: resident.id_no || resident.user_id || 'unknown',
-            name: resident.name || 'Unknown User',
-            email: resident.email || '',
-            room_number: resident.room_number || 'Not specified'
-          }));
-        
-        setResidents(validResidents);
-    
+        setResidents(normaliseResidents(residentsResponse.data));
+        await refreshAssignment();
+
         // Pre-fill edit form
         setEditedHostel({
           hostel_name: hostelResponse.data.hostel_name || '',
           location: hostelResponse.data.location || '',
-          total_rooms: hostelResponse.data.total_rooms || 0,
           warden: hostelResponse.data.warden || '',
         });
-    
+
       } catch (err) {
         console.error('Error fetching hostel details:', err);
         setError('Failed to load hostel details. Please try again later.');
@@ -115,8 +133,9 @@ const HostelDetail = () => {
         setLoading(false);
       }
     };
-    
+
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId]);
 
   useEffect(() => {
@@ -148,18 +167,15 @@ const HostelDetail = () => {
       
       fetchData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBulkAssignDialog]);
   
   // Handle hostel assignment
   const handleAssign = async () => {
     try {
       await hostelService.assignHostel(hostelId);
-      setIsAssigned(true);
-      
-      // Refresh residents list
-      const residentsResponse = await hostelService.getHostelResidents(hostelId);
-      setResidents(residentsResponse.data.residents || []);
-      
+      await Promise.all([refreshAssignment(), refreshResidents()]);
+
       setSuccess('Successfully assigned to the hostel.');
       
       // Reset success message after 3 seconds
@@ -180,13 +196,9 @@ const HostelDetail = () => {
   // Handle hostel unassignment
   const handleUnassign = async () => {
     try {
-      await hostelService.unassignHostel();
-      setIsAssigned(false);
-      
-      // Refresh residents list
-      const residentsResponse = await hostelService.getHostelResidents(hostelId);
-      setResidents(residentsResponse.data.residents || []);
-      
+      await hostelService.unassignHostel(hostelId);
+      await Promise.all([refreshAssignment(), refreshResidents()]);
+
       setSuccess('Successfully unassigned from the hostel.');
       
       // Reset success message after 3 seconds
@@ -283,13 +295,17 @@ const HostelDetail = () => {
       }
       
       const userIds = selectedUsers.map(user => user.id_no);
-      await hostelService.bulkAssignToHostel(hostelId, roomId, userIds);
-      
-      // Refresh residents list
-      const residentsResponse = await hostelService.getHostelResidents(hostelId);
-      setResidents(residentsResponse.data || []);
-      
-      setSuccess(`Successfully assigned ${selectedUsers.length} student(s) to the hostel.`);
+      const { data } = await hostelService.bulkAssignToHostel(hostelId, roomId, userIds);
+
+      await Promise.all([refreshResidents(), refreshAssignment()]);
+
+      if (data?.failed?.length) {
+        setError(
+          `Could not assign ${data.failed.length} student(s): ` +
+          data.failed.map(f => `${f.user_id} (${f.reason})`).join(', ')
+        );
+      }
+      setSuccess(`Successfully assigned ${data?.success?.length ?? selectedUsers.length} student(s) to the hostel.`);
       setOpenBulkAssignDialog(false);
       setSelectedUsers([]);
       setSelectedRoomId('');
@@ -411,9 +427,9 @@ const HostelDetail = () => {
               </Typography>
               
               <Typography variant="body1" sx={{ mt: 1 }}>
-                Total Rooms: {hostel.total_rooms}
+                Rooms: {hostel.total_rooms}
               </Typography>
-              
+
               {isAssigned && (
                 <Chip
                   label="You are assigned to this hostel"
@@ -453,14 +469,24 @@ const HostelDetail = () => {
           
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2, gap: 1 }}>
             {isAdmin() && (
-              <Button
-                variant="contained"
-                color="primary"
-                startIcon={<AddCircleIcon />}
-                onClick={() => setOpenBulkAssignDialog(true)}
-              >
-                Assign Students
-              </Button>
+              <>
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  startIcon={<AddIcon />}
+                  onClick={() => setOpenCreateRoomsDialog(true)}
+                >
+                  Create Rooms
+                </Button>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  startIcon={<AddCircleIcon />}
+                  onClick={() => setOpenBulkAssignDialog(true)}
+                >
+                  Assign Students
+                </Button>
+              </>
             )}
           </Box>
           
@@ -562,17 +588,8 @@ const HostelDetail = () => {
             onChange={(e) => setEditedHostel({ ...editedHostel, location: e.target.value })}
             sx={{ mb: 2 }}
           />
-          <TextField
-            margin="dense"
-            id="total_rooms"
-            label="Total Rooms"
-            type="number"
-            fullWidth
-            variant="outlined"
-            value={editedHostel.total_rooms}
-            onChange={(e) => setEditedHostel({ ...editedHostel, total_rooms: parseInt(e.target.value) || 0 })}
-            sx={{ mb: 2 }}
-          />
+          {/* Room count is derived from the actual Room rows -- use the
+              "Create Rooms" action rather than typing a number here. */}
           <TextField
             margin="dense"
             id="warden"
@@ -593,9 +610,8 @@ const HostelDetail = () => {
             color="primary"
             variant="contained"
             disabled={
-              !editedHostel.hostel_name || 
-              !editedHostel.location || 
-              editedHostel.total_rooms <= 0 ||
+              !editedHostel.hostel_name ||
+              !editedHostel.location ||
               !editedHostel.warden
             }
           >

@@ -13,7 +13,6 @@ import {
   Chip,
   Paper,
   InputAdornment,
-  IconButton,
   CircularProgress,
   Alert,
   Divider,
@@ -34,7 +33,7 @@ import { useAuth } from '../context/AuthContext';
 import hostelService from '../services/hostel.service';
 
 const Hostels = () => {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [hostels, setHostels] = useState([]);
   const [assignedHostel, setAssignedHostel] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -45,24 +44,34 @@ const Hostels = () => {
   const [newHostel, setNewHostel] = useState({
     hostel_name: '',
     location: '',
-    total_rooms: 0,
+    initial_rooms: 10,
     warden: '',
   });
   
-  // Fetch hostels data
+  // Fetch hostels data. my_hostel returns 404 when the user has no room, which
+  // is an expected state rather than an error -- this call used to be commented
+  // out entirely, leaving assignedHostel permanently null and the "Your Hostel"
+  // and "Leave Hostel" branches unreachable.
+  const loadMyHostel = async () => {
+    try {
+      const response = await hostelService.getMyHostel();
+      setAssignedHostel(response.data?.id ?? null);
+      return response.data;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setAssignedHostel(null);
+        return null;
+      }
+      throw err;
+    }
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [allHostelsResponse, myHostelResponse] = await Promise.all([
-          hostelService.getAllHostels(),
-          // hostelService.getMyHostel(),
-        ]);
-        
+        const allHostelsResponse = await hostelService.getAllHostels();
         setHostels(allHostelsResponse.data);
-        
-        // if (myHostelResponse.data && myHostelResponse.data.hostel_id) {
-        //   setAssignedHostel(myHostelResponse.data.hostel_id);
-        // }
+        await loadMyHostel();
       } catch (err) {
         console.error('Error fetching hostels:', err);
         setError('Failed to load hostels. Please try again later.');
@@ -70,51 +79,41 @@ const Hostels = () => {
         setLoading(false);
       }
     };
-    
+
     fetchData();
   }, []);
-  
+
+  const flashSuccess = (message) => {
+    setSuccess(message);
+    setTimeout(() => setSuccess(null), 3000);
+  };
+
+  const flashError = (message) => {
+    setError(message);
+    setTimeout(() => setError(null), 4000);
+  };
+
   // Handle hostel assignment
   const handleAssign = async (hostelId) => {
     try {
       await hostelService.assignHostel(hostelId);
-      setAssignedHostel(hostelId);
-      setSuccess(`Successfully assigned to hostel.`);
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      await loadMyHostel();
+      flashSuccess('Successfully assigned to hostel.');
     } catch (err) {
       console.error('Hostel assignment failed:', err);
-      setError(err.response?.data?.detail || 'Failed to assign hostel. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to assign hostel. Please try again.');
     }
   };
-  
+
   // Handle hostel unassignment
-  const handleUnassign = async () => {
+  const handleUnassign = async (hostelId) => {
     try {
-      await hostelService.unassignHostel();
-      setAssignedHostel(null);
-      setSuccess(`Successfully unassigned from hostel.`);
-      
-      // Reset success message after 3 seconds
-      setTimeout(() => {
-        setSuccess(null);
-      }, 3000);
+      await hostelService.unassignHostel(hostelId);
+      await loadMyHostel();
+      flashSuccess('Successfully unassigned from hostel.');
     } catch (err) {
       console.error('Hostel unassignment failed:', err);
-      setError(err.response?.data?.detail || 'Failed to unassign hostel. Please try again.');
-      
-      // Reset error message after 3 seconds
-      setTimeout(() => {
-        setError(null);
-      }, 3000);
+      flashError(err.response?.data?.detail || 'Failed to unassign hostel. Please try again.');
     }
   };
   
@@ -128,7 +127,7 @@ const Hostels = () => {
       
       setSuccess('Hostel created successfully!');
       setOpenAddDialog(false);
-      setNewHostel({ hostel_name: '', location: '', total_rooms: 0, warden: '' });
+      setNewHostel({ hostel_name: '', location: '', initial_rooms: 10, warden: '' });
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -151,15 +150,14 @@ const Hostels = () => {
   };
   
   // Filter hostels based on search term
-  const filteredHostels = hostels.filter(hostel => 
-    hostel.hostel_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    hostel.location.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-  
+  const filteredHostels = hostels.filter(hostel => {
+    const term = searchTerm.toLowerCase();
+    return [hostel.hostel_name, hostel.location, hostel.warden]
+      .some(field => (field || '').toLowerCase().includes(term));
+  });
+
   // Check if user is assigned to a hostel
-  const isAssigned = (hostelId) => {
-    return assignedHostel === hostelId;
-  };
+  const isAssigned = (hostelId) => assignedHostel === hostelId;
   
   if (loading) {
     return (
@@ -232,7 +230,7 @@ const Hostels = () => {
       ) : (
         <Grid container spacing={3}>
           {filteredHostels.map((hostel) => (
-            <Grid item xs={12} sm={6} md={4} key={hostel.hostel_id}>
+            <Grid item xs={12} sm={6} md={4} key={hostel.id}>
               <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <CardContent sx={{ flexGrow: 1 }}>
                   <Box display="flex" alignItems="center" mb={1}>
@@ -265,7 +263,7 @@ const Hostels = () => {
                     Warden: {hostel.warden}
                   </Typography>
                   
-                  {isAssigned(hostel.hostel_id) && (
+                  {isAssigned(hostel.id) && (
                     <Chip
                       label="Your Hostel"
                       color="success"
@@ -284,37 +282,26 @@ const Hostels = () => {
                     View Details
                   </Button>
                   
-                  {isAssigned(hostel.hostel_id) ? (
+                  {isAssigned(hostel.id) ? (
                     <Button
                       size="small"
                       color="error"
                       startIcon={<RemoveCircleIcon />}
-                      onClick={handleUnassign}
+                      onClick={() => handleUnassign(hostel.id)}
                       sx={{ ml: 'auto' }}
                     >
                       Leave Hostel
                     </Button>
                   ) : (
-                    assignedHostel ? (
-                      <Button
-                        size="small"
-                        color="primary"
-                        disabled
-                        sx={{ ml: 'auto' }}
-                      >
-                        Already Assigned
-                      </Button>
-                    ) : (
-                      <Button
-                        size="small"
-                        color="primary"
-                        startIcon={<AddCircleIcon />}
-                        onClick={() => handleAssign(hostel.hostel_id)}
-                        sx={{ ml: 'auto' }}
-                      >
-                        Assign Me
-                      </Button>
-                    )
+                    <Button
+                      size="small"
+                      color="primary"
+                      startIcon={<AddCircleIcon />}
+                      onClick={() => handleAssign(hostel.id)}
+                      sx={{ ml: 'auto' }}
+                    >
+                      {assignedHostel ? 'Move Here' : 'Assign Me'}
+                    </Button>
                   )}
                 </CardActions>
               </Card>
@@ -355,13 +342,14 @@ const Hostels = () => {
           />
           <TextField
             margin="dense"
-            id="total_rooms"
-            label="Total Rooms"
+            id="initial_rooms"
+            label="Rooms to create"
+            helperText="Rooms are numbered from 101. You can add more later."
             type="number"
             fullWidth
             variant="outlined"
-            value={newHostel.total_rooms}
-            onChange={(e) => setNewHostel({ ...newHostel, total_rooms: parseInt(e.target.value) || 0 })}
+            value={newHostel.initial_rooms}
+            onChange={(e) => setNewHostel({ ...newHostel, initial_rooms: parseInt(e.target.value, 10) || 0 })}
             sx={{ mb: 2 }}
           />
           <TextField
@@ -383,7 +371,7 @@ const Hostels = () => {
             onClick={handleCreateHostel} 
             color="primary"
             variant="contained"
-            disabled={!newHostel.hostel_name || !newHostel.location || newHostel.total_rooms <= 0}
+            disabled={!newHostel.hostel_name || !newHostel.location}
           >
             Create
           </Button>
