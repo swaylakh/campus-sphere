@@ -24,10 +24,6 @@ for staff.
   unregister, view participants; club members and admins can create and edit
   events and mark attendance
 
-> Earlier versions of this README also advertised a Friends system and a Chat
-> system. Neither was ever reachable from the UI, and both have been removed
-> from the codebase.
-
 ## Technology Stack
 
 ### Backend
@@ -75,7 +71,7 @@ See `project-structure.md` for the full tree.
 ### Option A: Docker (quickest)
 
 ```bash
-git clone https://github.com/ShahVraj27/campus-sphere.git
+git clone https://github.com/swaylakh/campus-sphere.git
 cd campus-sphere
 docker compose up --build
 ```
