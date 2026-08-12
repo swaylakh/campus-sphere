@@ -55,7 +55,9 @@ const Courses = () => {
       try {
         const [allCoursesResponse, enrollmentsResponse] = await Promise.all([
           courseService.getAllCourses(),
-          courseService.getAllEnrollments(),
+          // Must be "mine", not "all": the plain enrollments list is unscoped
+          // for admins, which made them look enrolled in every course.
+          courseService.getMyEnrollments(),
         ]);
         
         setCourses(allCoursesResponse.data);

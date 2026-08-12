@@ -42,10 +42,13 @@ const CourseDetail = () => {
   const { courseId } = useParams();
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
+  // Staff accounts administer courses rather than taking them.
+  const canApply = !isAdmin();
   
   const [course, setCourse] = useState(null);
   const [students, setStudents] = useState([]);
-  const [isEnrolled, setIsEnrolled] = useState(false);
+  // 'approved' | 'pending' | 'rejected' | undefined
+  const [enrollmentStatus, setEnrollmentStatus] = useState(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -73,15 +76,18 @@ const CourseDetail = () => {
         const [courseResponse, studentsResponse, enrollmentsResponse] = await Promise.all([
           courseService.getCourseById(courseId),
           courseService.getCourseStudents(courseId),
-          courseService.getAllEnrollments(),
+          // "Mine", not "all": the plain enrollments list is unscoped for
+          // admins, which made them look enrolled in every course.
+          courseService.getMyEnrollments(),
         ]);
-        
+
         setCourse(courseResponse.data);
         setStudents(studentsResponse.data.students || []);
-        
-        // Check if current user is enrolled
-        const userEnrollments = enrollmentsResponse.data.map(e => e.course.course_id);
-        setIsEnrolled(userEnrollments.includes(courseId));
+
+        // Only an approved application counts as enrolment.
+        const mine = (enrollmentsResponse.data || []).find(
+          e => e.course?.course_id === courseId);
+        setEnrollmentStatus(mine?.status);
         
         // Setup edit form with current data
         setEditedCourse({
@@ -97,6 +103,7 @@ const CourseDetail = () => {
     };
     
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId]);
   
   // Fetch users for bulk enrollment
@@ -129,13 +136,13 @@ const CourseDetail = () => {
   const handleEnroll = async () => {
     try {
       await courseService.enrollInCourse(courseId);
-      setIsEnrolled(true);
-      
+      setEnrollmentStatus('pending');
+
       // Refresh students list
       const studentsResponse = await courseService.getCourseStudents(courseId);
       setStudents(studentsResponse.data.students || []);
-      
-      setSuccess('Successfully enrolled in the course.');
+
+      setSuccess('Application submitted. A campus admin will review it.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -162,9 +169,9 @@ const CourseDetail = () => {
       setStudents(studentsResponse.data.students || []);
       
       // Update enrollment status
-      setIsEnrolled(false);
-      
-      setSuccess('Successfully unenrolled from the course.');
+      setEnrollmentStatus(undefined);
+
+      setSuccess('Withdrawn from the course.');
       
       // Reset success message after 3 seconds
       setTimeout(() => {
@@ -322,6 +329,10 @@ const CourseDetail = () => {
     }
   };
 
+  // Only an approved application means you are actually on the course.
+  const isEnrolled = enrollmentStatus === 'approved';
+  const isPending = enrollmentStatus === 'pending';
+
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="70vh">
@@ -412,6 +423,22 @@ const CourseDetail = () => {
                   sx={{ mt: 2 }}
                 />
               )}
+              {isPending && (
+                <Chip
+                  label="Your application is pending"
+                  color="warning"
+                  variant="outlined"
+                  sx={{ mt: 2 }}
+                />
+              )}
+              {enrollmentStatus === 'rejected' && (
+                <Chip
+                  label="Your application was rejected"
+                  color="error"
+                  variant="outlined"
+                  sx={{ mt: 2 }}
+                />
+              )}
             </Box>
             
             <Box>
@@ -469,7 +496,7 @@ const CourseDetail = () => {
                 Students ({students.length})
               </Typography>
               
-              {isEnrolled ? (
+              {!canApply ? null : isEnrolled ? (
                 <Button
                   variant="outlined"
                   color="error"
@@ -477,7 +504,17 @@ const CourseDetail = () => {
                   startIcon={<RemoveCircleIcon />}
                   onClick={handleUnenroll}
                 >
-                  Unenroll
+                  Drop
+                </Button>
+              ) : isPending ? (
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  size="small"
+                  startIcon={<RemoveCircleIcon />}
+                  onClick={handleUnenroll}
+                >
+                  Withdraw
                 </Button>
               ) : (
                 <Button
@@ -487,7 +524,7 @@ const CourseDetail = () => {
                   startIcon={<AddCircleIcon />}
                   onClick={handleEnroll}
                 >
-                  Enroll
+                  Apply
                 </Button>
               )}
             </Box>

@@ -399,3 +399,29 @@ class StaffAreNotStudentsTests(APITestBase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(
             ClubMembership.objects.filter(user=self.maintainer, club=self.club).exists())
+
+    def test_my_courses_is_scoped_even_for_an_admin(self):
+        """
+        Regression: the Courses page read /enrollments/, which is deliberately
+        unscoped for admins so they can work the approval queue. Mapping those
+        rows by course_id made every admin look enrolled in every course any
+        student had joined.
+        """
+        self.enrol(self.student, self.course)
+        self.enrol(self.other_student, self.other_course)
+
+        self.login(self.maintainer)
+        # The plain list still shows everything -- the approval queue needs it.
+        self.assertEqual(len(self.client.get('/api/enrollments/').data), 2)
+        # ...but "mine" is empty, because staff take no courses.
+        self.assertEqual(self.client.get('/api/enrollments/my_courses/').data, [])
+
+    def test_my_courses_returns_only_the_requesting_students_rows(self):
+        self.enrol(self.student, self.course)
+        self.enrol(self.other_student, self.other_course)
+
+        self.login(self.student)
+        response = self.client.get('/api/enrollments/my_courses/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([e['course']['course_id'] for e in response.data],
+                         [self.course.course_id])

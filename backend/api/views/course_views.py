@@ -268,6 +268,19 @@ class EnrollmentViewSet(viewsets.ModelViewSet):
         return queryset
 
     @action(detail=False, methods=['get'])
+    def my_courses(self, request):
+        """
+        The requesting user's own applications and enrolments.
+
+        The plain list is deliberately unscoped for admins so they can work the
+        approval queue -- which meant the Courses page, reading that list, showed
+        an admin as enrolled in every course any student had joined. Callers that
+        want "mine" must say so explicitly, as with my_clubs and my_events.
+        """
+        queryset = Enrollment.objects.select_related('course').filter(user=request.user)
+        return Response(self.get_serializer(queryset, many=True).data)
+
+    @action(detail=False, methods=['get'])
     def pending(self, request):
         """Every course application awaiting a decision (admin only)."""
         if not is_campus_admin(request.user):

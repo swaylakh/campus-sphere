@@ -53,8 +53,16 @@ const courseService = {
   },
   
   // Get all enrollments
+  // Every enrollment the caller is allowed to see. For an admin that is ALL of
+  // them, so never use this to work out what the current user is enrolled in --
+  // use getMyEnrollments().
   getAllEnrollments: async (params = {}) => {
     return api.get('/enrollments/', { params });
+  },
+
+  // The current user's own applications and enrolments.
+  getMyEnrollments: async () => {
+    return api.get('/enrollments/my_courses/');
   },
 
   // Course applications awaiting an admin decision.

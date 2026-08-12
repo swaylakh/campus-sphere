@@ -15,7 +15,7 @@ jest.mock('../../services/hostel.service');
 describe('Home dashboard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    courseService.getAllEnrollments.mockResolvedValue({ data: fixtures.enrollments });
+    courseService.getMyEnrollments.mockResolvedValue({ data: fixtures.enrollments });
     clubService.getUserClubs.mockResolvedValue({ data: fixtures.myClubs });
     eventService.getAllEvents.mockResolvedValue({ data: fixtures.events });
     hostelService.getMyHostel.mockResolvedValue({ data: fixtures.myHostel });
@@ -27,7 +27,7 @@ describe('Home dashboard', () => {
     renderWithProviders(<Home />);
 
     expect(await screen.findByText('Data Structures')).toBeInTheDocument();
-    expect(courseService.getAllEnrollments).toHaveBeenCalled();
+    expect(courseService.getMyEnrollments).toHaveBeenCalled();
     expect(courseService.getAllCourses).not.toHaveBeenCalled();
   });
 
@@ -47,7 +47,7 @@ describe('Home dashboard', () => {
   });
 
   it('states accurately when the user has no enrollments', async () => {
-    courseService.getAllEnrollments.mockResolvedValue({ data: [] });
+    courseService.getMyEnrollments.mockResolvedValue({ data: [] });
     renderWithProviders(<Home />);
 
     expect(await screen.findByText('You are not enrolled in any courses.')).toBeInTheDocument();

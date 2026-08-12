@@ -49,7 +49,7 @@ const Dashboard = () => {
           eventsResponse,
           hostelResponse,
         ] = await Promise.all([
-          courseService.getAllEnrollments(),
+          courseService.getMyEnrollments(),
           clubService.getUserClubs(),
           eventService.getAllEvents(),
           hostelService.getMyHostel().catch(err => {
